@@ -5,7 +5,7 @@
 # the TLA+ 1.8 tools) use `scripts/nix-run make <target>' or `nix flake check'.
 
 EMACS ?= emacs
-BATCH  = $(EMACS) -Q --batch -L .
+BATCH  = $(EMACS) -Q --batch --eval "(setq load-prefer-newer t)" -L .
 
 SRCS  := $(filter-out %-pkg.el %-autoloads.el,$(wildcard *.el))
 TESTS := $(wildcard test/*-test.el)
