@@ -21,7 +21,9 @@
         "x86_64-darwin"
         "aarch64-darwin"
       ];
-      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system);
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (perSystem system));
+
+      version = "0.1.0";
 
       perSystem =
         system:
@@ -29,21 +31,33 @@
           pkgs = nixpkgs.legacyPackages.${system};
           pkgs30 = nixpkgs-emacs30.legacyPackages.${system};
 
-          # TLA+ tools: prefer the 1.8 series (tlc, tlasany, pcal, tlatex, tlarepl).
+          # TLA+ tools: the 1.8 series (tlc, tlasany, pcal, tlatex, tlarepl).
           tlaplus = pkgs.tlaplus18;
 
-          version = "0.1.0";
+          # An Emacs with the lint dependencies, plus the tlaplus grammar
+          # built against that Emacs' own tree-sitter.
+          mkToolchain = emacs: {
+            emacs = emacs.pkgs.withPackages (epkgs: [ epkgs.package-lint ]);
+            grammars = emacs.pkgs.treesit-grammars.with-grammars (g: [ g.tree-sitter-tlaplus ]);
+          };
 
-          # Emacs with everything the test and lint targets need.
-          mkEmacs =
-            emacs:
-            emacs.pkgs.withPackages (epkgs: [
-              epkgs.package-lint
-              (epkgs.treesit-grammars.with-grammars (g: [ g.tree-sitter-tlaplus ]))
-            ]);
+          toolchains = {
+            emacs31 = mkToolchain pkgs.emacs;
+            emacs30 = mkToolchain pkgs30.emacs;
+          };
 
-          emacs31 = mkEmacs pkgs.emacs;
-          emacs30 = mkEmacs pkgs30.emacs;
+          # EMACS is set explicitly: an inherited value (e.g. when run from
+          # inside Emacs) would otherwise win over the toolchain's Emacs.
+          env = tc: {
+            EMACS = "${tc.emacs}/bin/emacs";
+            TLAPLUS_TREESIT_DIR = "${tc.grammars}/lib";
+          };
+
+          inputsFor = tc: [
+            tc.emacs
+            tlaplus
+            pkgs.gnumake
+          ];
 
           tlaplus-el = pkgs.emacs.pkgs.trivialBuild {
             pname = "tlaplus";
@@ -52,120 +66,97 @@
               root = ./.;
               fileset = pkgs.lib.fileset.fileFilter (f: f.hasExt "el") ./.;
             };
+            meta = {
+              description = "TLA+ and PlusCal editing, checking and model running";
+              license = pkgs.lib.licenses.gpl3Plus;
+            };
           };
 
-          # Run a make target hermetically against a given Emacs.
+          # Run a make target hermetically against a toolchain.
           mkCheck =
-            name: emacs: target:
-            pkgs.stdenvNoCC.mkDerivation {
-              name = "tlaplus-el-${name}";
-              src = ./.;
-              nativeBuildInputs = [
-                emacs
-                tlaplus
-                pkgs.gnumake
-              ];
-              dontConfigure = true;
-              buildPhase = ''
-                export HOME=$TMPDIR
-                make ${target} EMACS=${emacs}/bin/emacs
-              '';
-              installPhase = "touch $out";
+            name: tc: target:
+            pkgs.stdenvNoCC.mkDerivation (
+              env tc
+              // {
+                name = "tlaplus-el-${name}";
+                src = ./.;
+                nativeBuildInputs = inputsFor tc;
+                dontConfigure = true;
+                buildPhase = ''
+                  export HOME=$TMPDIR
+                  make ${target} EMACS=${tc.emacs}/bin/emacs
+                '';
+                installPhase = "touch $out";
+              }
+            );
+
+          # `nix run .#<app>' from a checkout.
+          mkApp =
+            name: tc: target:
+            let
+              drv = pkgs.writeShellApplication {
+                name = "tlaplus-el-${name}";
+                runtimeInputs = inputsFor tc;
+                runtimeEnv = env tc;
+                text = ''make ${target} EMACS=${tc.emacs}/bin/emacs "$@"'';
+              };
+            in
+            {
+              type = "app";
+              program = "${drv}/bin/tlaplus-el-${name}";
             };
 
-          runner =
-            name: emacs: target:
-            pkgs.writeShellApplication {
-              name = "tlaplus-el-${name}";
-              runtimeInputs = [
-                emacs
-                tlaplus
-                pkgs.gnumake
-              ];
-              text = ''make ${target} EMACS=${emacs}/bin/emacs "$@"'';
-            };
+          mkShell =
+            tc:
+            pkgs.mkShell (
+              env tc
+              // {
+                packages = inputsFor tc;
+              }
+            );
         in
         {
           inherit
             pkgs
             tlaplus
             tlaplus-el
-            emacs30
-            emacs31
+            toolchains
             mkCheck
-            runner
+            mkApp
+            mkShell
             ;
         };
     in
     {
-      packages = forAllSystems (
-        system:
-        let
-          s = perSystem system;
-        in
-        {
-          default = s.tlaplus-el;
-          tlaplus-el = s.tlaplus-el;
-          # Re-exported so projects can point `tlaplus-nix-installable'
-          # at this flake, e.g. "github:jahkeup/tlaplus-el#tlaplus".
-          tlaplus = s.tlaplus;
-        }
-      );
+      packages = forAllSystems (s: {
+        default = s.tlaplus-el;
+        tlaplus-el = s.tlaplus-el;
+        # Re-exported so projects can point `tlaplus-nix-installable' at
+        # this flake, e.g. "github:jahkeup/tlaplus-el#tlaplus".
+        tlaplus = s.tlaplus;
+      });
 
-      checks = forAllSystems (
-        system:
-        let
-          s = perSystem system;
-        in
-        {
-          test-emacs30 = s.mkCheck "test-emacs30" s.emacs30 "test";
-          test-emacs31 = s.mkCheck "test-emacs31" s.emacs31 "test";
-          lint = s.mkCheck "lint" s.emacs31 "lint";
-          build = s.tlaplus-el;
-        }
-      );
+      checks = forAllSystems (s: {
+        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "test";
+        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "test";
+        compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile";
+        lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint";
+        build = s.tlaplus-el;
+      });
 
-      apps = forAllSystems (
-        system:
-        let
-          s = perSystem system;
-          app = drv: {
-            type = "app";
-            program = "${drv}/bin/${drv.name}";
-          };
-        in
-        {
-          default = app (s.runner "test" s.emacs31 "test");
-          test = app (s.runner "test" s.emacs31 "test");
-          test-emacs30 = app (s.runner "test-emacs30" s.emacs30 "test");
-          lint = app (s.runner "lint" s.emacs31 "lint");
-          check = app (s.runner "check" s.emacs31 "check");
-        }
-      );
+      apps = forAllSystems (s: {
+        default = s.mkApp "check" s.toolchains.emacs31 "check";
+        check = s.mkApp "check" s.toolchains.emacs31 "check";
+        test = s.mkApp "test" s.toolchains.emacs31 "test";
+        test-emacs30 = s.mkApp "test-emacs30" s.toolchains.emacs30 "test";
+        lint = s.mkApp "lint" s.toolchains.emacs31 "lint";
+      });
 
-      devShells = forAllSystems (
-        system:
-        let
-          s = perSystem system;
-        in
-        {
-          default = s.pkgs.mkShell {
-            packages = [
-              s.emacs31
-              s.tlaplus
-              s.pkgs.gnumake
-            ];
-          };
-          emacs30 = s.pkgs.mkShell {
-            packages = [
-              s.emacs30
-              s.tlaplus
-              s.pkgs.gnumake
-            ];
-          };
-        }
-      );
+      devShells = forAllSystems (s: {
+        default = s.mkShell s.toolchains.emacs31;
+        emacs30 = s.mkShell s.toolchains.emacs30;
+      });
 
-      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
+      formatter = forAllSystems (s: s.pkgs.nixfmt);
     };
 }
