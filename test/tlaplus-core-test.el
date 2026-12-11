@@ -79,5 +79,13 @@
           (process-environment '("A=1")))
       (should (equal (tlaplus-process-environment dir) '("A=1"))))))
 
+(ert-deftest tlaplus-core-test-tool-locations-are-not-safe-locals ()
+  ;; A repository must not be able to choose which programs run.
+  (should-not (safe-local-variable-p 'tlaplus-tools-jar "tools/evil.jar"))
+  (should-not (safe-local-variable-p 'tlaplus-nix-installable "github:evil/x#pwn"))
+  (should-not (safe-local-variable-p 'tlaplus-use-nix t))
+  (should (safe-local-variable-p 'tlaplus-use-nix 'auto))
+  (should (safe-local-variable-p 'tlaplus-library-path '("specs/modules"))))
+
 (provide 'tlaplus-core-test)
 ;;; tlaplus-core-test.el ends here

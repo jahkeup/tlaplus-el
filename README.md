@@ -58,6 +58,11 @@ Any of these works; they are tried in this order:
    `.dir-locals.el`. This repository's flake exports one as
    `github:jahkeup/tlaplus-el#tlaplus`.
 
+Options that choose which programs run (`tlaplus-tools-jar`,
+`tlaplus-nix-installable`, `tlaplus-use-nix t`) or what arguments they get
+are never treated as safe local values, so Emacs asks before a project's
+`.dir-locals.el` can set them.
+
 Extra module directories, such as the CommunityModules, go in
 `tlaplus-library-path`.
 
@@ -127,8 +132,9 @@ comment. To list the models explicitly, set `tlaplus-models` in
 An entry may also be `(:name "impl" :command "go test ./..." :directory ".")`,
 which runs any shell command as part of the suite and judges it by exit
 status. This is handy for trace validation, where the implementation's tests
-produce traces that TLC then checks. Entries with `:command` are never
-treated as safe local values, so Emacs asks before using them.
+produce traces that TLC then checks. Only entries made of `:name`, `:spec`
+and `:config` (or plain paths) are safe local values. Emacs asks before
+accepting `:command` or `:args`.
 
 ### Wiring implementation code to its spec
 

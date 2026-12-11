@@ -40,14 +40,13 @@
 
 (defun tlaplus--model-entry-safe-p (entry)
   "Return non-nil if model ENTRY is safe as a file-local value.
-Entries running arbitrary commands are never considered safe."
+Entries running commands or passing TLC arguments (which can write
+arbitrary files, e.g. -dump) are never considered safe."
   (or (stringp entry)
       (and (plistp entry)
-           (not (plist-member entry :command))
            (cl-loop for (k v) on entry by #'cddr
-                    always (and (keywordp k)
-                                (or (stringp v)
-                                    (and (listp v) (cl-every #'stringp v))))))))
+                    always (and (memq k '(:name :spec :config))
+                                (stringp v))))))
 
 (defun tlaplus--model-entries-safe-p (value)
   "Return non-nil if VALUE is a safe list of model entries."

@@ -23,8 +23,7 @@
 (defcustom tlaplus-pcal-arguments nil
   "Extra arguments passed to the PlusCal translator, e.g. (\"-termination\")."
   :group 'tlaplus
-  :type '(repeat string)
-  :safe (lambda (v) (and (listp v) (cl-every #'stringp v))))
+  :type '(repeat string))
 
 (defcustom tlaplus-pcal-keep-old nil
   "Non-nil means keep the .old backup the translator writes."

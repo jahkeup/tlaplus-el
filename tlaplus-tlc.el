@@ -36,8 +36,7 @@
 (defcustom tlaplus-tlc-arguments '("-workers" "auto" "-noGenerateSpecTE")
   "Extra arguments passed to TLC for every model."
   :group 'tlaplus
-  :type '(repeat string)
-  :safe (lambda (v) (and (listp v) (cl-every #'stringp v))))
+  :type '(repeat string))
 
 (defcustom tlaplus-tlc-metadir 'temp
   "Where TLC writes its states directory.
@@ -48,7 +47,7 @@ directory (relative to the spec)."
   :type '(choice (const :tag "Temporary directory" temp)
                  (const :tag "TLC default (states/)" nil)
                  directory)
-  :safe (lambda (v) (or (memq v '(nil temp)) (stringp v))))
+  :safe (lambda (v) (memq v '(nil temp))))
 
 (defcustom tlaplus-run-finished-functions nil
   "Functions called with the list of `tlaplus-result's after a run."

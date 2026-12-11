@@ -106,7 +106,8 @@ spec and an annotated implementation file under src/."
       (should (member "Init" c)))))
 
 (ert-deftest tlaplus-project-test-safe-local-values ()
-  (should (tlaplus--model-entries-safe-p '("a.cfg" (:spec "a.tla" :args ("-x")))))
+  (should (tlaplus--model-entries-safe-p '("a.cfg" (:spec "a.tla" :config "a.cfg"))))
+  (should-not (tlaplus--model-entries-safe-p '((:spec "a.tla" :args ("-dump" "/x")))))
   (should-not (tlaplus--model-entries-safe-p '((:command "rm -rf /"))))
   (should-not (tlaplus--model-entries-safe-p '((:spec (eval . 1)))))
   (should-not (tlaplus--model-entries-safe-p "a.cfg")))

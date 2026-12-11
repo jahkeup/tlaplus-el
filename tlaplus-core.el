@@ -35,8 +35,7 @@
   "Path to tla2tools.jar, or nil to use `tlaplus-tool-programs'.
 When set, every tool is run as `tlaplus-java-program' with the jar on
 the class path, which takes precedence over installed programs."
-  :type '(choice (const :tag "Use installed programs" nil) file)
-  :safe (lambda (v) (or (null v) (stringp v))))
+  :type '(choice (const :tag "Use installed programs" nil) file))
 
 (defcustom tlaplus-java-program "java"
   "Java executable used with `tlaplus-tools-jar'."
@@ -68,7 +67,8 @@ otherwise, and t means always.  The tools are taken from
   :type '(choice (const :tag "Never" nil)
                  (const :tag "When the tools are missing" auto)
                  (const :tag "Always" t))
-  :safe #'symbolp)
+  ;; Only values that cannot redirect the tools elsewhere are safe.
+  :safe (lambda (v) (memq v '(nil auto))))
 
 (defcustom tlaplus-nix-program "nix"
   "The Nix executable."
@@ -77,9 +77,10 @@ otherwise, and t means always.  The tools are taken from
 (defcustom tlaplus-nix-installable "nixpkgs#tlaplus18"
   "Flake installable providing the TLA+ tools for `tlaplus-use-nix'.
 A project can pin its own toolchain, for example with \".#tlaplus\" in
-its .dir-locals.el, or use \"github:jahkeup/tlaplus-el#tlaplus\"."
-  :type 'string
-  :safe #'stringp)
+its .dir-locals.el, or use \"github:jahkeup/tlaplus-el#tlaplus\".
+That runs code from the installable, so Emacs asks before accepting a
+file-local value."
+  :type 'string)
 
 (defcustom tlaplus-library-path nil
   "Extra directories searched for TLA+ modules (the TLA-Library path).
