@@ -113,6 +113,19 @@ fail instead. The flake check `conformance-tla-rs` builds tla-rs from source
 and requires it, and `NIX_SHELL=tla-rs scripts/nix-run make conformance`
 runs the same locally.
 
+tla-rs 0.3.0 matches TLC 1.8 on every case except two, which are recorded as
+known divergences (expected failures, so a fix upstream shows up as an
+unexpected pass):
+
+* An undefined invariant in the configuration exits 75 instead of 151. The
+  package still reports it as an error with TLC's message.
+* An unclosed parenthesis is reported as `syntax error at line 1, column 1`
+  instead of SANY's `Encountered "====" at line 6, column 1`, so Flymake
+  marks the first line.
+
+Liveness violations name the property (`Temporal property P was violated.`),
+as later TLC builds do; the suite accepts either wording.
+
 ### Tree-sitter
 
 ```elisp

@@ -36,13 +36,32 @@
     (invariant "../Small.tla"   "../Broken.cfg"  fail  12
                "\\`Invariant Small is violated\\.\\'")
     (deadlock  "../Counter.tla" "Deadlock.cfg"   fail  11 "\\`Deadlock reached\\.\\'")
-    (liveness  "Live.tla"       "Live.cfg"       fail  13 "Temporal properties were violated")
+    ;; TLC 1.8 says "Temporal properties were violated."; later TLC
+    ;; builds (and tla-rs) name the property.  Either identifies it.
+    (liveness  "Live.tla"       "Live.cfg"       fail  13
+               "\\`Temporal propert\\(?:ies were\\|y Reaches3 was\\) violated\\.\\'")
     (assert    "Asserts.tla"    "Asserts.cfg"    fail  14
                "first argument of Assert evaluated to FALSE.*\"x reached 2\"")
     (parse     "BadSyntax.tla"  "BadSyntax.cfg"  error 150)
     (config    "../Counter.tla" "BadConfig.cfg"  error 151 "NoSuchInvariant")
     (library   "UsesLib.tla"    "UsesLib.cfg"    pass  0   nil 3 ("lib")))
   "Expected results of each conformance case.")
+
+(defconst tlaplus-conformance-known-divergences
+  '(((tla-rs . config)
+     . "tla-rs 0.3.0 exits 75 (evaluation failed) for an undefined invariant in the configuration; TLC 1.8 exits 151, as tla-rs documents")
+    ((parser-tla-rs . parse-error)
+     . "tla-rs 0.3.0 reports \"syntax error at line 1, column 1\" for an unclosed parenthesis; SANY reports Encountered \"====\" at line 6, column 1"))
+  "Known differences from TLA+ 1.8, as ((IMPLEMENTATION . CASE) . REASON).
+Their tests are expected to fail, so a fix upstream shows up as an
+unexpected pass and the entry can be removed.  The result is still
+classified correctly by the package; only exact conformance differs.")
+
+(defun tlaplus-conformance--expected (implementation case)
+  "Return the ERT expected result for CASE of IMPLEMENTATION."
+  (if (assoc (cons implementation case) tlaplus-conformance-known-divergences)
+      :failed
+    :passed))
 
 (defun tlaplus-conformance--required ()
   "Return the tools that must be present, from TLAPLUS_CONFORMANCE_REQUIRE.
@@ -93,6 +112,7 @@ instead of skipping it, so CI cannot pass by not testing."
                 `(ert-deftest ,(intern (format "tlaplus-conformance/%s/%s" checker (car case))) ()
                    ,(format "%s agrees with TLC 1.8 on the %s case." checker (car case))
                    :tags '(tlaplus-conformance)
+                   :expected-result ,(tlaplus-conformance--expected checker (car case))
                    (tlaplus-conformance--run ',checker ',case))))))
 
 (tlaplus-conformance--define-checker-tests)
@@ -175,6 +195,8 @@ instead of skipping it, so CI cannot pass by not testing."
          `(ert-deftest ,(intern (format "tlaplus-conformance/parser-%s/parse-error" parser)) ()
             ,(format "%s reports a syntax error where SANY does." parser)
             :tags '(tlaplus-conformance)
+            :expected-result ,(tlaplus-conformance--expected
+                               (intern (format "parser-%s" parser)) 'parse-error)
             (let ((diags (tlaplus-conformance--parse ',parser "BadSyntax.tla")))
               (should (= (length diags) 1))
               (should (eq (nth 0 (car diags)) :error))
