@@ -1,0 +1,59 @@
+;;; tlaplus.el --- TLA+ and PlusCal editing, checking and model running  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Jacob Vallejo
+
+;; Author: Jacob Vallejo <jake@jahkeup.com>
+;; Maintainer: Jacob Vallejo <jake@jahkeup.com>
+;; URL: https://github.com/jahkeup/tlaplus-el
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "30.1"))
+;; Keywords: languages, tools
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Support for writing TLA+ specifications next to the code that
+;; implements them, built on Emacs' own facilities:
+;;
+;; - `tlaplus-mode' for .tla files: font-lock (including PlusCal
+;;   algorithms), indentation of conjunction/disjunction lists, imenu,
+;;   xref, eldoc, completion-at-point and Unicode `prettify-symbols-mode'.
+;; - `tlaplus-ts-mode', a tree-sitter variant when the tlaplus grammar is
+;;   installed.
+;; - `tlaplus-cfg-mode' for TLC model configuration files.
+;; - A Flymake backend that runs the SANY parser.
+;; - Running TLC on one model, on a single invariant or property (an
+;;   "assertion"), or on the whole project suite, with results in a
+;;   `compilation-mode' buffer.
+;; - `tlaplus-dev-mode', a minor mode for implementation buffers that
+;;   runs the models wired up to them (or the whole suite otherwise).
+;; - PlusCal translation and an ERT bridge for model checks.
+;;
+;; The TLA+ tools are located, in order, via `tlaplus-tools-jar', the
+;; programs in `tlaplus-tool-programs' (as installed by the nixpkgs
+;; `tlaplus18' package) and finally `nix shell' (see `tlaplus-use-nix').
+
+;;; Code:
+
+(require 'tlaplus-core)
+
+(provide 'tlaplus)
+
+;; Loading this file explicitly, e.g. (require 'tlaplus) in an init file,
+;; loads the whole package.  Autoloads cover the lazy route.
+
+;;; tlaplus.el ends here

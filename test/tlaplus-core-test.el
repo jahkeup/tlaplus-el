@@ -1,0 +1,83 @@
+;;; tlaplus-core-test.el --- Tests for tlaplus-core  -*- lexical-binding: t; -*-
+
+;;; Code:
+
+(require 'tlaplus-test-helper)
+(require 'tlaplus-core)
+
+(ert-deftest tlaplus-core-test-jar-takes-precedence ()
+  (tlaplus-test-with-temp-dir dir
+    (let* ((jar (expand-file-name "tla2tools.jar" dir))
+           (tlaplus-tools-jar jar)
+           (tlaplus-java-program "java")
+           (tlaplus-java-options '("-Xss4m")))
+      (write-region "" nil jar)
+      (should (equal (tlaplus-tool-command 'tlc "-workers" "1" "Spec")
+                     `("java" "-Xss4m" "-cp" ,jar "tlc2.TLC"
+                       "-workers" "1" "Spec")))
+      (should (equal (last (tlaplus-tool-command 'sany) 1)
+                     '("tla2sany.SANY"))))))
+
+(ert-deftest tlaplus-core-test-missing-jar-signals ()
+  (let ((tlaplus-tools-jar "/nonexistent/tla2tools.jar"))
+    (should-error (tlaplus-tool-command 'tlc) :type 'tlaplus-tool-missing)))
+
+(ert-deftest tlaplus-core-test-installed-program ()
+  (tlaplus-test-with-temp-dir dir
+    (let ((exec-path (list dir))
+          (tlaplus-tools-jar nil)
+          (tlaplus-use-nix nil)
+          (prog (expand-file-name "tlasany" dir)))
+      (write-region "#!/bin/sh\n" nil prog)
+      (set-file-modes prog #o755)
+      (should (equal (tlaplus-tool-command 'sany "X.tla") '("tlasany" "X.tla")))
+      (should (tlaplus-tool-available-p 'sany))
+      (should-not (tlaplus-tool-available-p 'tlc)))))
+
+(ert-deftest tlaplus-core-test-nix-fallback ()
+  (tlaplus-test-with-temp-dir dir
+    (let ((exec-path (list dir))
+          (tlaplus-tools-jar nil)
+          (tlaplus-nix-installable ".#tlaplus")
+          (nix (expand-file-name "nix" dir)))
+      (write-region "#!/bin/sh\n" nil nix)
+      (set-file-modes nix #o755)
+      (let ((tlaplus-use-nix 'auto))
+        (should (equal (tlaplus-tool-command 'tlc "M")
+                       '("nix" "--extra-experimental-features" "nix-command flakes"
+                         "shell" ".#tlaplus" "--command" "tlc" "M"))))
+      (let ((tlaplus-use-nix nil))
+        (should-error (tlaplus-tool-command 'tlc) :type 'tlaplus-tool-missing)))))
+
+(ert-deftest tlaplus-core-test-nix-always ()
+  (tlaplus-test-with-temp-dir dir
+    (let ((exec-path (list dir))
+          (tlaplus-tools-jar "/also/ignored.jar")
+          (tlaplus-use-nix t))
+      (dolist (p '("nix" "tlc"))
+        (write-region "" nil (expand-file-name p dir))
+        (set-file-modes (expand-file-name p dir) #o755))
+      (should (equal (seq-take (tlaplus-tool-command 'tlc) 1) '("nix"))))))
+
+(ert-deftest tlaplus-core-test-unknown-tool ()
+  (should-error (tlaplus-tool-command 'nope)))
+
+(ert-deftest tlaplus-core-test-library-environment ()
+  (tlaplus-test-with-temp-dir dir
+    (let ((default-directory dir)
+          (tlaplus-library-path '("modules" "/abs/lib"))
+          (process-environment '("JAVA_TOOL_OPTIONS=-Xmx1g" "HOME=/h")))
+      (let ((env (tlaplus-process-environment dir '("/extra"))))
+        (should (equal (car env)
+                       (concat "JAVA_TOOL_OPTIONS=-Xmx1g -DTLA-Library="
+                               (string-join
+                                (list "/extra"
+                                      (expand-file-name "modules" dir)
+                                      "/abs/lib")
+                                path-separator))))))
+    (let ((tlaplus-library-path nil)
+          (process-environment '("A=1")))
+      (should (equal (tlaplus-process-environment dir) '("A=1"))))))
+
+(provide 'tlaplus-core-test)
+;;; tlaplus-core-test.el ends here

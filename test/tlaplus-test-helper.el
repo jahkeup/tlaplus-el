@@ -20,8 +20,7 @@
 (add-to-list 'load-path (expand-file-name ".." tlaplus-test-directory))
 
 ;; Never prompt or touch the user's state while testing.
-(setq inhibit-message noninteractive
-      make-backup-files nil
+(setq make-backup-files nil
       create-lockfiles nil)
 
 (defun tlaplus-test-fixture (name)
