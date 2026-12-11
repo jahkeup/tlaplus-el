@@ -1,0 +1,29 @@
+
+****** SANY2 Version 2.2 created 08 July 2020
+
+Parsing file /specs/Dep.tla
+Parsing file /specs/Sem.tla
+Parsing file /tmp/Naturals.tla (jar:file:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sem
+Semantic errors:
+
+*** Errors: 1
+
+line 3, col 8 to line 3, col 8 of module Sem
+
+Unknown operator: `y'.
+
+
+
+Semantic processing of module Dep
+Semantic errors:
+
+*** Errors: 1
+
+line 3, col 8 to line 3, col 8 of module Sem
+
+Unknown operator: `y'.
+
+
+

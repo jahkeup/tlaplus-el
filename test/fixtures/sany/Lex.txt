@@ -1,0 +1,16 @@
+
+****** SANY2 Version 2.2 created 08 July 2020
+
+Parsing file /specs/Lex.tla
+Lexical error at line 2, column 10.  Encountered: "`" (96), after : ""
+
+Fatal errors while parsing TLA+ spec in file Lex.tla
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module Lex
+
+Could not parse module Lex from file Lex.tla
+
+

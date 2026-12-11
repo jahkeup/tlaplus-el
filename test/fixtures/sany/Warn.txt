@@ -1,0 +1,18 @@
+
+****** SANY2 Version 2.2 created 08 July 2020
+
+Parsing file /specs/Warn.tla
+Parsing file /tmp/Naturals.tla (jar:file:tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Semantic processing of module Naturals
+Semantic processing of module Warn
+Semantic errors:
+
+*** Errors: 1
+
+line 5, col 25 to line 5, col 25 of module Warn
+
+Multiply-defined symbol 'x': this definition or declaration conflicts 
+with the one at line 5, col 11 to line 5, col 11 of module Warn.
+
+
+
