@@ -66,6 +66,53 @@ are never treated as safe local values, so Emacs asks before a project's
 Extra module directories, such as the CommunityModules, go in
 `tlaplus-library-path`.
 
+### Alternative implementations of the tools
+
+The package talks to the tools through backends (`tlaplus-backend.el`).
+A *checker* runs models and a *parser* checks syntax for Flymake and
+`tlaplus-sany-check`. Everything else (the modes, model discovery and
+wiring, the run buffer, results, ERT) is the same whichever is used. The
+defaults are TLC and SANY from TLA+ 1.8. Also provided:
+
+| Name | Kind | Notes |
+|---|---|---|
+| `tla-rs` | checker and parser | [tla-rs](https://github.com/bbcvc/tla-rs), a Rust implementation of TLC's command line, messages and exit codes. Module directories are passed with `-library` (`-I` for parsing). No JVM. |
+
+Choose with `tlaplus-checker` / `tlaplus-parser` (globally or in
+`.dir-locals.el`), per model with `:checker` in `tlaplus-models`, or per run
+with `C-u` before `tlaplus-test-dwim`, `tlaplus-run-suite`,
+`tlaplus-run-model` or `tlaplus-check-assertion`. The program is looked up
+in `tlaplus-tool-programs` like the Java tools. `nix shell` is only used for
+it if `tlaplus-nix-tool-installables` names a source, e.g.
+`'((tla-rs . "github:jahkeup/tlaplus-el#tla-rs"))`.
+
+Another implementation that follows TLC's interface needs only a definition:
+
+```elisp
+(add-to-list 'tlaplus-tool-programs '(my-tlc "my-tlc" nil))
+(defvar my-tlc-arguments '("-workers" "auto"))
+(tlaplus-define-checker 'my-tlc
+  :tool 'my-tlc
+  :arguments 'my-tlc-arguments
+  :library (tlaplus-library-flag "-lib") ; or the default JVM property
+  :metadir nil)                          ; whether it takes -metadir
+```
+
+Implementations that differ can supply their own `:classify` (output and
+exit status to a result) and `:error-regexps` (locations for `next-error`).
+Parsers are defined the same way with `tlaplus-define-parser`, and must
+report errors in SANY's format, on stdout or (`:stream 'stderr`) stderr.
+
+`make conformance` holds every registered implementation to TLA+ 1.8's
+behaviour on the same `.tla` and `.cfg` inputs. That means the same verdict
+class, exit status, message and state counts for passing, invariant,
+deadlock, liveness, `Assert`, parse-error, config-error and library-module
+cases, navigable error traces, and SANY's diagnostics. Missing
+implementations are skipped; list them in `TLAPLUS_CONFORMANCE_REQUIRE` to
+fail instead. The flake check `conformance-tla-rs` builds tla-rs from source
+and requires it, and `NIX_SHELL=tla-rs scripts/nix-run make conformance`
+runs the same locally.
+
 ### Tree-sitter
 
 ```elisp
@@ -197,6 +244,7 @@ scripts/nix-run make test             # any command inside the dev shell
 NIX_SHELL=emacs30 scripts/nix-run     # the same on Emacs 30
 nix run .#test                        # or as flake apps: test, test-emacs30, lint, check
 nix flake check                       # every check, sandboxed, plus a MELPA-style build
+make conformance                      # only the TLA+ 1.8 conformance suite
 ```
 
 Without Nix, `make check` works with any Emacs 30+ on `PATH`. Tests that
