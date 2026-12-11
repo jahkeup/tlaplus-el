@@ -50,8 +50,9 @@
 ;;; Code:
 
 ;; Everything is autoloaded, so requiring this file is optional; doing
-;; so loads the whole package eagerly (except the ERT bridge, which is
-;; autoloaded on first use so `ert' is not pulled into every session).
+;; so loads the whole package eagerly.  The ERT, Org Babel (ob-tlaplus)
+;; and AUCTeX (tlaplus-auctex) integrations are left to their autoloads,
+;; so `ert', Org and AUCTeX are not pulled into every session.
 
 (require 'tlaplus-core)
 (require 'tlaplus-backend)
@@ -60,6 +61,7 @@
 (require 'tlaplus-flymake)
 (require 'tlaplus-tlc)
 (require 'tlaplus-pcal)
+(require 'tlaplus-tex)
 (require 'tlaplus-project)
 (require 'tlaplus-ts-mode)
 

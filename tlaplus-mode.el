@@ -40,6 +40,7 @@
 (declare-function tlaplus-sany-check "tlaplus-tlc")
 (declare-function tlaplus-repl "tlaplus-tlc")
 (declare-function tlaplus-pcal-translate "tlaplus-pcal")
+(declare-function tlaplus-tex-buffer "tlaplus-tex")
 
 (defcustom tlaplus-indent-offset 4
   "Basic indentation step for TLA+ and PlusCal code."
@@ -940,6 +941,7 @@ Each element is (NAME POSITION KIND), where KIND is one of
     (define-key map (kbd "p") #'tlaplus-pcal-translate)
     (define-key map (kbd "c") #'tlaplus-sany-check)
     (define-key map (kbd "i") #'tlaplus-repl)
+    (define-key map (kbd "e") #'tlaplus-tex-buffer)
     map)
   "Keymap of TLA+ commands, shared by `tlaplus-mode' and `tlaplus-dev-mode'.")
 (fset 'tlaplus-command-map tlaplus-command-map)
@@ -952,6 +954,7 @@ Each element is (NAME POSITION KIND), where KIND is one of
     (define-key map (kbd "C-c C-p") #'tlaplus-pcal-translate)
     (define-key map (kbd "C-c C-o") #'ff-find-other-file)
     (define-key map (kbd "C-c C-z") #'tlaplus-repl)
+    (define-key map (kbd "C-c C-e") #'tlaplus-tex-buffer)
     (define-key map (kbd "C-c C-t") 'tlaplus-command-map)
     map)
   "Keymap for `tlaplus-mode'.")
@@ -969,6 +972,7 @@ Each element is (NAME POSITION KIND), where KIND is one of
     ["Translate PlusCal" tlaplus-pcal-translate]
     ["Find model/spec" ff-find-other-file]
     ["TLA+ REPL" tlaplus-repl]
+    ["Typeset as PDF (TLATeX)" tlaplus-tex-buffer]
     "---"
     ["Flymake (SANY)" flymake-mode
      :style toggle :selected (bound-and-true-p flymake-mode)]
