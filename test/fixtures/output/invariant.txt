@@ -1,0 +1,32 @@
+TLC2 Version 2.18 of Day Month 20?? (rev: 5b3286b)
+Running breadth-first search Model-Checking with fp 71 and seed 1 with 1 worker on 16 cores with 10923MB heap and 64MB offheap memory [pid: 1] (Mac OS X 27.2.1 aarch64, Azul Systems, Inc. 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file Counter.tla
+Parsing file Naturals.tla (jar:file:/nix/store/24jkjvbsjmw6f4z4mba0rgzgc8fwxghy-tlaplus-1.8.0/share/java/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file TLC.tla (jar:file:/nix/store/24jkjvbsjmw6f4z4mba0rgzgc8fwxghy-tlaplus-1.8.0/share/java/tla2tools.jar!/tla2sany/StandardModules/TLC.tla)
+Parsing file Sequences.tla (jar:file:/nix/store/24jkjvbsjmw6f4z4mba0rgzgc8fwxghy-tlaplus-1.8.0/share/java/tla2tools.jar!/tla2sany/StandardModules/Sequences.tla)
+Parsing file FiniteSets.tla (jar:file:/nix/store/24jkjvbsjmw6f4z4mba0rgzgc8fwxghy-tlaplus-1.8.0/share/java/tla2tools.jar!/tla2sany/StandardModules/FiniteSets.tla)
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Counter
+Starting... (2026-12-10 21:30:26)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-10 21:30:27.
+Error: Invariant Small is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 6, col 9 to line 6, col 54 of module Counter>
+x = 1
+
+State 3: <Next line 6, col 9 to line 6, col 54 of module Counter>
+x = 2
+
+State 4: <Next line 6, col 9 to line 6, col 54 of module Counter>
+x = 3
+
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+Finished in 00s at (2026-12-10 21:30:27)

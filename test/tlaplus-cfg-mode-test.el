@@ -49,7 +49,7 @@ CHECK_DEADLOCK FALSE
                  (tlaplus-test-fixture "Counter.tla")))
   ;; Declared through a comment.
   (should (equal (tlaplus-cfg-spec-file (tlaplus-test-fixture "Broken.cfg"))
-                 (tlaplus-test-fixture "Counter.tla")))
+                 (tlaplus-test-fixture "Small.tla")))
   (tlaplus-test-with-temp-dir dir
     (let ((cfg (expand-file-name "Lonely.cfg" dir)))
       (write-region "INIT Init\n" nil cfg)

@@ -1,0 +1,10 @@
+TLC2 Version 2.18 of Day Month 20?? (rev: 5b3286b)
+Running breadth-first search Model-Checking with fp 125 and seed 1 with 1 worker on 16 cores with 10923MB heap and 64MB offheap memory [pid: 1] (Mac OS X 27.2.1 aarch64, Azul Systems, Inc. 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file Ok.tla
+Parsing file Naturals.tla (jar:file:/nix/store/24jkjvbsjmw6f4z4mba0rgzgc8fwxghy-tlaplus-1.8.0/share/java/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Semantic processing of module Naturals
+Semantic processing of module Ok
+Starting... (2026-12-10 21:30:28)
+Error: The invariant Nope specified in the configuration file
+is not defined in the specification.
+Finished in 00s at (2026-12-10 21:30:28)

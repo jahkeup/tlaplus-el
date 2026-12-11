@@ -1,0 +1,26 @@
+TLC2 Version 2.18 of Day Month 20?? (rev: 5b3286b)
+Running breadth-first search Model-Checking with fp 98 and seed 1 with 1 worker on 16 cores with 10923MB heap and 64MB offheap memory [pid: 1] (Mac OS X 27.2.1 aarch64, Azul Systems, Inc. 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file Ok.tla
+Parsing file Naturals.tla (jar:file:/nix/store/24jkjvbsjmw6f4z4mba0rgzgc8fwxghy-tlaplus-1.8.0/share/java/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Semantic processing of module Naturals
+Semantic processing of module Ok
+Starting... (2026-12-10 21:30:26)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-10 21:30:26.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 5, col 9 to line 5, col 27 of module Ok>
+x = 1
+
+State 3: <Next line 5, col 9 to line 5, col 27 of module Ok>
+x = 2
+
+State 4: <Next line 5, col 9 to line 5, col 27 of module Ok>
+x = 3
+
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+Finished in 00s at (2026-12-10 21:30:26)
