@@ -11,7 +11,7 @@ SRCS  := $(filter-out %-pkg.el %-autoloads.el,$(wildcard *.el))
 TESTS := $(wildcard test/*-test.el)
 ELCS  := $(SRCS:.el=.elc)
 
-.PHONY: all check compile test lint checkdoc package-lint autoloads clean
+.PHONY: all check compile test conformance lint checkdoc package-lint autoloads clean
 
 all: check
 
@@ -27,6 +27,13 @@ autoloads:
 test:
 	$(BATCH) -L test -l test/tlaplus-test-helper.el \
 	  $(addprefix -l ,$(TESTS)) -f ert-run-tests-batch-and-exit
+
+# Only the checks of each TLC/SANY implementation against TLA+ 1.8 (see
+# test/tlaplus-conformance-test.el); TLAPLUS_CONFORMANCE_REQUIRE="tlc tla-rs"
+# fails instead of skipping when one of them is missing.
+conformance:
+	$(BATCH) -L test -l test/tlaplus-test-helper.el -l test/tlaplus-conformance-test.el \
+	  --eval '(ert-run-tests-batch-and-exit (quote (tag tlaplus-conformance)))'
 
 lint: checkdoc package-lint
 
