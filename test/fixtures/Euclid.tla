@@ -10,7 +10,7 @@ begin
             if u < v then
                 u := v || v := u;
             end if;
-            u := u - v;
+            Sub: u := u - v;
         end while;
         assert v = v_ini;
 end algorithm; *)

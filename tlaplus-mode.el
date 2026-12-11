@@ -337,7 +337,7 @@ Group 1 is the defined name.")
        (rx line-start (* blank) (group (+ (any "A-Za-z0-9_"))) ":" (not (any "="))))
      1 font-lock-constant-face t)
     (,(tlaplus--in-pluscal-matcher
-       (rx "--" (? "fair" (+ blank)) "algorithm" (+ space)
+       (rx "--" (? "fair" (+ blank)) "algorithm" (+ (any " \t\n"))
            (group (+ (any "A-Za-z0-9_")))))
      1 font-lock-type-face t))
   "Font-lock keywords for `tlaplus-mode'.")
