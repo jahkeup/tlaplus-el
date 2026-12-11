@@ -133,7 +133,7 @@
   "Syntax table for `tlaplus-mode'.")
 
 (defconst tlaplus--pluscal-open-re
-  (rx "(*" (* (any " \t\n*")) "--" (? "fair" (+ (any " \t\n"))) "algorithm"
+  (rx "(*" (* (in " \t\n*")) "--" (? "fair" (+ (in " \t\n"))) "algorithm"
       symbol-end)
   "Regexp matching the start of a PlusCal algorithm comment.")
 
@@ -165,7 +165,7 @@ algorithm is not (yet) terminated."
                          (parse-sexp-lookup-properties nil))
                      (ignore-errors (scan-lists (point) 1 0))))
                ;; P-syntax: "end algorithm".
-               (re-search-forward (rx symbol-start "end" (+ (any " \t\n"))
+               (re-search-forward (rx symbol-start "end" (+ (in " \t\n"))
                                       "algorithm" symbol-end)
                                   nil t))))
         (when (and after (goto-char after) (search-forward "*)" nil t))
@@ -290,7 +290,7 @@ Group 1 is the defined name.")
     ("^\\(?:-\\{4,\\}\\|=\\{4,\\}\\)[ \t]*$" . font-lock-comment-delimiter-face)
     ;; EXTENDS / INSTANCE module names.
     (,(rx symbol-start (or "EXTENDS" "INSTANCE") symbol-end)
-     (,(rx symbol-start (+ (any "A-Za-z0-9_")) symbol-end)
+     (,(rx symbol-start (+ (in "A-Za-z0-9_")) symbol-end)
       (save-excursion (skip-chars-forward "^\n") (point))
       nil
       (0 (unless (member (match-string 0) '("WITH" "LOCAL"))
@@ -302,11 +302,11 @@ Group 1 is the defined name.")
      1 font-lock-function-name-face)
     (,(rx line-start (* blank)
           (or "THEOREM" "LEMMA" "PROPOSITION" "COROLLARY" "AXIOM" "ASSUME")
-          (+ blank) (group (+ (any "A-Za-z0-9_"))) (* blank) "==")
+          (+ blank) (group (+ (in "A-Za-z0-9_"))) (* blank) "==")
      1 font-lock-function-name-face)
     ;; Declared constants and variables (possibly spanning lines).
     (,tlaplus--declaration-re
-     (,(rx symbol-start (+ (any "A-Za-z0-9_")) symbol-end)
+     (,(rx symbol-start (+ (in "A-Za-z0-9_")) symbol-end)
       (tlaplus--declaration-end)
       nil
       (0 font-lock-variable-name-face)))
@@ -317,16 +317,16 @@ Group 1 is the defined name.")
     (,(regexp-opt tlaplus-standard-operators 'symbols) . font-lock-builtin-face)
     (,(rx symbol-start (or "WF_" "SF_")) . font-lock-builtin-face)
     ;; Proof step labels such as <1>2. and <2>a.
-    (,(rx "<" (+ digit) ">" (* (any "A-Za-z0-9")) (? ".")) . font-lock-constant-face)
+    (,(rx "<" (+ digit) ">" (* (in "A-Za-z0-9")) (? ".")) . font-lock-constant-face)
     ;; Backslash and temporal operators.
-    (,(rx "\\" (+ (any "A-Za-z"))) . font-lock-builtin-face)
+    (,(rx "\\" (+ (in "A-Za-z"))) . font-lock-builtin-face)
     (,(rx (or "[]" "<>" "~>" "-+->")) . font-lock-builtin-face)
     ("/\\\\\\|\\\\/" . 'font-lock-operator-face)
     ;; Primed variables.
-    (,(rx symbol-start (group (+ (any "A-Za-z0-9_"))) "'")
+    (,(rx symbol-start (group (+ (in "A-Za-z0-9_"))) "'")
      1 'font-lock-variable-use-face)
     ;; Numbers.
-    (,(rx symbol-start (or (+ digit) (seq "\\" (any "bBoOhH") (+ alnum)))
+    (,(rx symbol-start (or (+ digit) (seq "\\" (in "bBoOhH") (+ alnum)))
           symbol-end)
      . 'font-lock-number-face)
     ;; PlusCal.
@@ -334,11 +334,11 @@ Group 1 is the defined name.")
        (regexp-opt tlaplus-pluscal-keywords 'symbols))
      0 font-lock-keyword-face t)
     (,(tlaplus--in-pluscal-matcher
-       (rx line-start (* blank) (group (+ (any "A-Za-z0-9_"))) ":" (not (any "="))))
+       (rx line-start (* blank) (group (+ (in "A-Za-z0-9_"))) ":" (not (in "="))))
      1 font-lock-constant-face t)
     (,(tlaplus--in-pluscal-matcher
-       (rx "--" (? "fair" (+ blank)) "algorithm" (+ (any " \t\n"))
-           (group (+ (any "A-Za-z0-9_")))))
+       (rx "--" (? "fair" (+ blank)) "algorithm" (+ (in " \t\n"))
+           (group (+ (in "A-Za-z0-9_")))))
      1 font-lock-type-face t))
   "Font-lock keywords for `tlaplus-mode'.")
 
@@ -379,7 +379,7 @@ These mirror the Unicode forms accepted by the TLA+ 1.8 tools."
 (defconst tlaplus--toplevel-re
   (rx line-start (* blank)
       (or (seq (>= 4 "-") (* blank) "MODULE")
-          (seq (>= 4 (any "=-")) (* blank) line-end)
+          (seq (>= 4 (in "=-")) (* blank) line-end)
           (seq (or "EXTENDS" "CONSTANT" "CONSTANTS" "VARIABLE" "VARIABLES"
                    "ASSUME" "ASSUMPTION" "AXIOM" "THEOREM" "LEMMA"
                    "PROPOSITION" "COROLLARY" "INSTANCE" "LOCAL" "RECURSIVE")
@@ -553,7 +553,7 @@ Blocks closed by \"end OPENER\" are skipped.  Search back to BOUND."
          (rx (or (seq symbol-start (or "begin" "either" "or" "else" "define")
                       symbol-end)
                  (seq (or "variable" "variables") (* blank) line-end)
-                 (seq (+ (any "A-Za-z0-9_")) ":" (* blank) line-end))))
+                 (seq (+ (in "A-Za-z0-9_")) ":" (* blank) line-end))))
         (looking-at-p tlaplus--pluscal-header-re)
         (progn (goto-char (tlaplus--line-code-end))
                (looking-back (rx (or (seq symbol-start
@@ -576,7 +576,7 @@ Blocks closed by \"end OPENER\" are skipped.  Search back to BOUND."
                         (cons (current-indentation)
                               (tlaplus--pluscal-line-opens-p))))))
       (cond
-       ((looking-at (rx "end" (+ blank) (group (+ (any "a-z")))))
+       ((looking-at (rx "end" (+ blank) (group (+ (in "a-z")))))
         (or (tlaplus--pluscal-opener-indent (match-string 1) bound) base))
        ((looking-at-p (rx symbol-start "or" symbol-end))
         (or (tlaplus--pluscal-opener-indent "either" bound) base))
@@ -736,7 +736,7 @@ Blocks closed by \"end OPENER\" are skipped.  Search back to BOUND."
   "Return (NAME . POS) for names declared from point up to END.
 Names inside parentheses (operator parameter lists) are skipped."
   (let (names)
-    (while (re-search-forward (rx symbol-start (group (+ (any "A-Za-z0-9_")))
+    (while (re-search-forward (rx symbol-start (group (+ (in "A-Za-z0-9_")))
                                   symbol-end)
                               end t)
       (let ((pos (match-beginning 1)))

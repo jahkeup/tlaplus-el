@@ -41,11 +41,11 @@ this is off by default."
 (defun tlaplus-pcal-parse-error (output)
   "Return (MESSAGE LINE COLUMN) for a translator error in OUTPUT, or nil.
 LINE and COLUMN are nil when the translator gave no location."
-  (when (string-match (rx (or "Unrecoverable error:" "Error:") (* (any " \t\n\r"))
+  (when (string-match (rx (or "Unrecoverable error:" "Error:") (* (in " \t\n\r"))
                           (group (+? anything))
-                          (or (seq (* (any " \t\n\r")) "line " (group (+ digit))
+                          (or (seq (* (in " \t\n\r")) "line " (group (+ digit))
                                    ", column " (group (+ digit)))
-                              (seq (* (any " \t\n\r")) eos)))
+                              (seq (* (in " \t\n\r")) eos)))
                       output)
     (list (string-trim
            (replace-regexp-in-string

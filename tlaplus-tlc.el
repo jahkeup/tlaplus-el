@@ -250,11 +250,11 @@ The output is available as the result's message and in the buffer
 
 (defconst tlaplus-tlc-error-regexp-alist-alist
   `((tlaplus-location
-     ,(rx (? (group "State " (+ digit) ": <" (*? (not (any ">\n")))))
-          (any "Ll") "ine " (group (+ digit)) ", col" (? "umn") " "
+     ,(rx (? (group "State " (+ digit) ": <" (*? (not (in ">\n")))))
+          (in "Ll") "ine " (group (+ digit)) ", col" (? "umn") " "
           (group (+ digit)) " to line " (group (+ digit)) ", col" (? "umn") " "
           (group (+ digit)) " " (or "of module" "in") " "
-          (group (+ (any "A-Za-z0-9_"))))
+          (group (+ (in "A-Za-z0-9_"))))
      (6 "%s.tla") (2 . 4) (3 . 5) (nil . 1))
     (tlaplus-sany-parse
      ,(rx bol (or "Encountered " "Lexical error ") (*? nonl)
@@ -268,8 +268,8 @@ The output is available as the result's message and in the buffer
      . 'tlaplus-pass-face)
     (,(rx bol "State " (+ digit) ":") . font-lock-function-name-face)
     (,(rx bol "=== " (+ nonl)) . font-lock-keyword-face)
-    (,(rx bol (group (+ (any "A-Za-z0-9_"))) " = ") 1 font-lock-variable-name-face)
-    (,(rx bol "/\\ " (group (+ (any "A-Za-z0-9_"))) " = ")
+    (,(rx bol (group (+ (in "A-Za-z0-9_"))) " = ") 1 font-lock-variable-name-face)
+    (,(rx bol "/\\ " (group (+ (in "A-Za-z0-9_"))) " = ")
      1 font-lock-variable-name-face))
   "Extra font-lock keywords for `tlaplus-tlc-mode'.")
 

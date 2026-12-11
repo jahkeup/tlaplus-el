@@ -37,7 +37,7 @@
 (defconst tlaplus-flymake--location-re
   (rx bol "line " (group (+ digit)) ", col " (group (+ digit))
       " to line " (group (+ digit)) ", col " (group (+ digit))
-      " of module " (group (+ (any "A-Za-z0-9_"))) (* blank) eol)
+      " of module " (group (+ (in "A-Za-z0-9_"))) (* blank) eol)
   "Regexp matching a SANY semantic error location.")
 
 (defun tlaplus-flymake-parse (output module)

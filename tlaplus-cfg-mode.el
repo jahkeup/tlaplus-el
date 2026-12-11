@@ -221,7 +221,7 @@ model's directory, and otherwise uses the .tla file of the same name."
     (,(rx symbol-start (+ digit) symbol-end) . 'font-lock-number-face)
     (,(rx (or "<-" "=")) . 'font-lock-operator-face)
     ;; Constant assignments: Name = value and Name <- Op.
-    (,(rx symbol-start (group (+ (any "A-Za-z0-9_"))) (* blank) (or "=" "<-"))
+    (,(rx symbol-start (group (+ (in "A-Za-z0-9_"))) (* blank) (or "=" "<-"))
      1 font-lock-variable-name-face)
     ;; Operator references after definition-valued keywords.
     (,(rx symbol-start
@@ -230,7 +230,7 @@ model's directory, and otherwise uses the .tla file of the same name."
               "ACTION_CONSTRAINT" "ACTION_CONSTRAINTS" "SYMMETRY" "VIEW"
               "POSTCONDITION" "ALIAS")
           symbol-end)
-     (,(rx symbol-start (+ (any "A-Za-z0-9_")) symbol-end)
+     (,(rx symbol-start (+ (in "A-Za-z0-9_")) symbol-end)
       (save-excursion
         (if (re-search-forward tlaplus-cfg--keyword-re nil t)
             (match-beginning 0)
