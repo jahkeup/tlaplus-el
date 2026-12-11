@@ -99,5 +99,23 @@
   (should (safe-local-variable-p 'tlaplus-use-nix 'auto))
   (should (safe-local-variable-p 'tlaplus-library-path '("specs/modules"))))
 
+(ert-deftest tlaplus-core-test-class-from-wrapper ()
+  ;; nixpkgs installs no wrapper for tla2tex.TeX; its class runs with the
+  ;; Java and jar of the wrappers it does install.
+  (tlaplus-test-with-temp-dir dir
+    (let ((jar (expand-file-name "tla2tools.jar" dir))
+          (wrapper (expand-file-name "tlc" dir)))
+      (write-region "" nil jar)
+      (write-region (format "#! /bin/bash -e\nexec \"/opt/jdk/bin/java\"  -XX:+UseParallelGC -cp %s tlc2.TLC \"$@\" \n" jar)
+                    nil wrapper)
+      (set-file-modes wrapper #o755)
+      (let ((exec-path (list dir)) (tlaplus-tools-jar nil) (tlaplus-use-nix nil))
+        (should (equal (tlaplus-tool-command 'tex-embed "doc.tex")
+                       (list "/opt/jdk/bin/java" "-XX:+UseParallelGC" "-cp" jar
+                             "tla2tex.TeX" "doc.tex")))
+        ;; Without any wrapper there is no way to run it.
+        (delete-file wrapper)
+        (should-error (tlaplus-tool-command 'tex-embed) :type 'tlaplus-tool-missing)))))
+
 (provide 'tlaplus-core-test)
 ;;; tlaplus-core-test.el ends here

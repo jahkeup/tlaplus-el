@@ -51,6 +51,8 @@ the class path, which takes precedence over installed programs."
     (pcal  "pcal"    "pcal.trans")
     (tex   "tlatex"  "tla2tex.TLA")
     (repl  "tlarepl" "tlc2.REPL")
+    ;; Only a class: nixpkgs installs no wrapper for TLATeX's LaTeX mode.
+    (tex-embed nil "tla2tex.TeX")
     ;; Alternative implementations (see `tlaplus-checkers').
     (tla-rs "tla-rs" nil))
   "TLA+ tools as (TOOL PROGRAM JAVA-CLASS).
@@ -58,9 +60,13 @@ PROGRAM is the executable searched for on the variable `exec-path'; the defaults
 match the wrappers installed by the nixpkgs `tlaplus18' package.
 JAVA-CLASS is the entry point used with `tlaplus-tools-jar'; it is nil
 for tools that are not part of tla2tools.jar, which are only run as
-PROGRAM or through `tlaplus-nix-tool-installables'."
+PROGRAM or through `tlaplus-nix-tool-installables'.  PROGRAM is nil for
+classes without a wrapper; they run with `tlaplus-tools-jar' or with the
+Java and jar named by an installed wrapper (see
+`tlaplus-wrapper-java-command')."
   :type '(repeat (list (symbol :tag "Tool")
-                       (string :tag "Program")
+                       (choice (const :tag "No wrapper" nil)
+                               (string :tag "Program"))
                        (choice (const :tag "Not in tla2tools.jar" nil)
                                (string :tag "Java class")))))
 
@@ -130,6 +136,38 @@ A relative name is resolved against the project root; on a remote
         (concat remote jar)
       jar)))
 
+(defconst tlaplus--wrapper-re
+  (rx "exec" (+ blank) (? "\"") (group (+ (not (in "\" \n")))) (? "\"")
+      (group (*? nonl)) (+ blank) "-cp" (+ blank)
+      (group (+ (not (in " \n"))) ".jar") (+ blank)
+      (+ (in "A-Za-z0-9_.")) (+ blank) "\"$@\"")
+  "Regexp matching the exec line of a tla2tools wrapper script.
+Groups: 1 the Java executable, 2 JVM options, 3 the jar.")
+
+(defun tlaplus--parse-wrapper (file)
+  "Return (JAVA OPTION... \"-cp\" JAR) from the wrapper script FILE, or nil."
+  (ignore-errors
+    (with-temp-buffer
+      (insert-file-contents file nil 0 4096)
+      (goto-char (point-min))
+      (when (re-search-forward tlaplus--wrapper-re nil t)
+        (let* ((java (match-string 1))
+               (jar (match-string 3))
+               ;; `split-string' changes the match data, so it comes last.
+               (options (split-string (match-string 2) "[ \t]+" t)))
+          (and (file-exists-p (concat (file-remote-p default-directory) jar))
+               `(,java ,@options "-cp" ,jar)))))))
+
+(defun tlaplus-wrapper-java-command ()
+  "Return the Java command line of an installed tla2tools wrapper, or nil.
+The wrappers of nixpkgs' tlaplus18 (tlc, tlasany, ...) are scripts that
+run Java with tla2tools.jar; their Java and jar run classes for which no
+wrapper is installed.  The result lacks the class to run."
+  (cl-loop for (_tool program class) in tlaplus-tool-programs
+           for path = (and program class (executable-find program t))
+           thereis (and path (tlaplus--parse-wrapper
+                              (concat (file-remote-p default-directory) path)))))
+
 (defun tlaplus-tool-command (tool &rest args)
   "Return the command line (a list) running TLA+ TOOL with ARGS.
 TOOL is a key of `tlaplus-tool-programs', such as `tlc' or `sany'.
@@ -144,12 +182,15 @@ Signal `tlaplus-tool-missing' when it cannot be located."
            (signal 'tlaplus-tool-missing (list jar)))
          `(,tlaplus-java-program ,@tlaplus-java-options
            "-cp" ,(file-local-name jar) ,class)))
-      ((and (not (eq tlaplus-use-nix t)) (executable-find program t))
+      ((and program (not (eq tlaplus-use-nix t)) (executable-find program t))
        (list program))
-      ((and tlaplus-use-nix installable (executable-find tlaplus-nix-program))
+      ((and (null program) class (not (eq tlaplus-use-nix t))
+            (tlaplus-wrapper-java-command))
+       (append (tlaplus-wrapper-java-command) (list class)))
+      ((and program tlaplus-use-nix installable (executable-find tlaplus-nix-program))
        (tlaplus--nix-command program installable))
       (t (signal 'tlaplus-tool-missing
-                 (list program (if class
+                 (list (or program class) (if class
                                    "set `tlaplus-tools-jar' or install the tools"
                                  "install it or see `tlaplus-nix-tool-installables'")))))
      args)))
