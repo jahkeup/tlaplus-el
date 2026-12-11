@@ -19,6 +19,12 @@
 
 (add-to-list 'load-path (expand-file-name ".." tlaplus-test-directory))
 
+;; `emacs -Q' skips the site files that normally register tree-sitter
+;; grammars (e.g. on Nix), so accept an explicit grammar directory.
+(when-let* ((dir (getenv "TLAPLUS_TREESIT_DIR")))
+  (with-eval-after-load 'treesit
+    (add-to-list 'treesit-extra-load-path dir)))
+
 ;; Never prompt or touch the user's state while testing.
 (setq make-backup-files nil
       create-lockfiles nil)
