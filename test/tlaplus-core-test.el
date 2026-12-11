@@ -18,6 +18,18 @@
       (should (equal (last (tlaplus-tool-command 'sany) 1)
                      '("tla2sany.SANY"))))))
 
+(ert-deftest tlaplus-core-test-relative-jar-uses-project-root ()
+  (tlaplus-test-with-temp-dir dir
+    (make-directory (expand-file-name "lib" dir))
+    (make-directory (expand-file-name "specs" dir))
+    (write-region "" nil (expand-file-name "lib/tools.jar" dir))
+    (let ((project-find-functions (list (lambda (_) (cons 'transient dir))))
+          (default-directory (expand-file-name "specs/" dir))
+          (tlaplus-tools-jar "lib/tools.jar")
+          (tlaplus-use-nix nil))
+      (should (member (expand-file-name "lib/tools.jar" dir)
+                      (tlaplus-tool-command 'sany))))))
+
 (ert-deftest tlaplus-core-test-missing-jar-signals ()
   (let ((tlaplus-tools-jar "/nonexistent/tla2tools.jar"))
     (should-error (tlaplus-tool-command 'tlc) :type 'tlaplus-tool-missing)))

@@ -102,6 +102,16 @@ Relative entries are resolved against the project root."
         "--extra-experimental-features" "nix-command flakes"
         "shell" tlaplus-nix-installable "--command" program))
 
+(defun tlaplus--tools-jar ()
+  "Return `tlaplus-tools-jar' as an absolute name on the current host.
+A relative name is resolved against the project root; on a remote
+`default-directory' a local absolute name refers to the remote host."
+  (let* ((jar (expand-file-name tlaplus-tools-jar (tlaplus-project-root)))
+         (remote (file-remote-p default-directory)))
+    (if (and remote (not (file-remote-p jar)))
+        (concat remote jar)
+      jar)))
+
 (defun tlaplus-tool-command (tool &rest args)
   "Return the command line (a list) running TLA+ TOOL with ARGS.
 TOOL is a key of `tlaplus-tool-programs', such as `tlc' or `sany'.
@@ -110,10 +120,11 @@ Signal `tlaplus-tool-missing' when it cannot be located."
     (append
      (cond
       ((and tlaplus-tools-jar (not (eq tlaplus-use-nix t)))
-       (let ((jar (expand-file-name tlaplus-tools-jar)))
+       (let ((jar (tlaplus--tools-jar)))
          (unless (file-readable-p jar)
            (signal 'tlaplus-tool-missing (list jar)))
-         `(,tlaplus-java-program ,@tlaplus-java-options "-cp" ,jar ,class)))
+         `(,tlaplus-java-program ,@tlaplus-java-options
+           "-cp" ,(file-local-name jar) ,class)))
       ((and (not (eq tlaplus-use-nix t)) (executable-find program t))
        (list program))
       ((and tlaplus-use-nix (executable-find tlaplus-nix-program))

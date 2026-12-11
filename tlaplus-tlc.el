@@ -122,12 +122,15 @@ METADIR, when non-nil, is passed to TLC as -metadir."
                      (list (file-relative-name (expand-file-name spec dir) dir)))))))
 
 (defun tlaplus--metadir-for (model)
-  "Return the metadir to use for MODEL and whether it is temporary."
+  "Return the metadir to use for MODEL and whether it is temporary.
+A temporary metadir is created on the host where MODEL runs (see
+`make-nearby-temp-file'), so remote runs get a remote directory."
   (pcase tlaplus-tlc-metadir
     ('nil (cons nil nil))
     ('temp (if (tlaplus-model-command model)
                (cons nil nil)
-             (cons (make-temp-file "tlaplus-states-" t) t)))
+             (let ((default-directory (tlaplus-model-default-directory model)))
+               (cons (make-nearby-temp-file "tlaplus-states-" t) t))))
     ((pred stringp)
      (cons (expand-file-name tlaplus-tlc-metadir
                              (tlaplus-model-default-directory model))
@@ -254,7 +257,8 @@ The output is available as the result's message and in the buffer
           (group (+ digit)) " to line " (group (+ digit)) ", col" (? "umn") " "
           (group (+ digit)) " " (or "of module" "in") " "
           (group (+ (in "A-Za-z0-9_"))))
-     (6 "%s.tla") (2 . 4) (3 . 5) (nil . 1))
+     ;; Trace states are warnings so `next-error' visits them.
+     (6 "%s.tla") (2 . 4) (3 . 5) (1 . nil))
     (tlaplus-sany-parse
      ,(rx bol (or "Encountered " "Lexical error ") (*? nonl)
           "at line " (group (+ digit)) ", column " (group (+ digit)))
@@ -345,7 +349,10 @@ Locations in error traces and parse errors are navigable with
          (format "\n=== %s%s\n" (tlaplus-model-display-name model)
                  (if-let* ((cfg (tlaplus-model-config model)))
                      (format " (%s)" (file-relative-name cfg dir))
-                   "")))
+                   ""))
+         ;; Recognised by `compilation-directory-matcher', so locations
+         ;; in this model's output resolve against its own directory.
+         (format "tlaplus: Entering directory '%s'\n" dir))
         (if (eq (car cmd) :error)
             ;; The command could not be built (e.g. the tools are missing).
             (progn
@@ -368,14 +375,22 @@ Locations in error traces and parse errors are navigable with
                         :filter #'compilation-filter
                         :sentinel #'tlaplus--sentinel)))
             (set-marker (process-mark proc) (point-max) buffer)
+            (when (cdr meta) (process-put proc 'tlaplus-metadir (car meta)))
             (setq tlaplus--current
-                  (list :model model :start (copy-marker start)
-                        :metadir (and (cdr meta) (car meta))))
+                  (list :model model :start (copy-marker start)))
             (tlaplus--update-mode-line)))))))
+
+(defun tlaplus--cleanup-process (proc)
+  "Delete the temporary metadir of PROC, if any."
+  (when-let* ((meta (process-get proc 'tlaplus-metadir)))
+    (process-put proc 'tlaplus-metadir nil)
+    (ignore-errors (delete-directory meta t))))
 
 (defun tlaplus--sentinel (proc _event)
   "Record the result of PROC and continue with the next model."
   (when (memq (process-status proc) '(exit signal))
+    ;; Clean up even when the output buffer has been killed.
+    (tlaplus--cleanup-process proc)
     (let ((buffer (process-buffer proc)))
       (when (buffer-live-p buffer)
         (with-current-buffer buffer
@@ -385,8 +400,6 @@ Locations in error traces and parse errors are navigable with
                           (plist-get current :start) (point-max)))
                  (code (process-exit-status proc))
                  (result (tlaplus--make-result model output code)))
-            (when-let* ((meta (plist-get current :metadir)))
-              (ignore-errors (delete-directory meta t)))
             (push result tlaplus--results)
             (setq tlaplus--current nil)
             (tlaplus--insert
@@ -438,15 +451,16 @@ labels the run.  CALLBACK, if non-nil, is called with the list of
 `tlaplus-result's when all models have finished.  When DISPLAY is
 non-nil (the default) the buffer is displayed.  Return the buffer."
   (unless models (user-error "No TLA+ models to run"))
-  (setq tlaplus--last-run (cons models title))
   (let ((buffer (get-buffer-create tlaplus-tlc-buffer-name)))
     (when-let* ((proc (get-buffer-process buffer)))
       (when (process-live-p proc)
         (if (or noninteractive
                 (yes-or-no-p "A TLA+ run is in progress; kill it? "))
             (progn (set-process-sentinel proc #'ignore)
-                   (delete-process proc))
+                   (delete-process proc)
+                   (tlaplus--cleanup-process proc))
           (user-error "TLA+ run in progress"))))
+    (setq tlaplus--last-run (cons models title))
     (with-current-buffer buffer
       (let ((inhibit-read-only t)) (erase-buffer))
       (tlaplus-tlc-mode)

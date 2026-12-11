@@ -90,8 +90,8 @@
     (search-forward "State 2: <Next line 6")
     (let ((msg (get-text-property (match-beginning 0) 'compilation-message)))
       (should msg)
-      ;; Trace states are informational, not errors.
-      (should (= (compilation--message->type msg) 0))
+      ;; Trace states are warnings, so `next-error' visits them.
+      (should (= (compilation--message->type msg) 1))
       (let ((loc (compilation--message->loc msg)))
         (should (= (compilation--loc->line loc) 6))
         (should (equal (tlaplus-tlc-test--file-spec loc) "Counter"))))
@@ -108,6 +108,25 @@
                   (tlaplus-result-create :status 'fail)
                   (tlaplus-result-create :status 'error))))
     (should (equal (tlaplus-results-summary rs) "1 passed, 2 failed (3 models)"))))
+
+(ert-deftest tlaplus-tlc-test-next-error-uses-model-directory ()
+  ;; The run buffer's own directory is unrelated to the model's.
+  (let ((buf (get-buffer-create "*tlaplus-test-next-error*")))
+    (unwind-protect
+        (with-current-buffer buf
+          (setq default-directory temporary-file-directory)
+          (insert (format "tlaplus: Entering directory '%s/'\n" tlaplus-test-fixtures)
+                  (tlaplus-tlc-test--output "invariant"))
+          (tlaplus-tlc-mode)
+          (setq next-error-last-buffer buf)
+          (goto-char (point-min))
+          (save-window-excursion (next-error 1 t))
+          (let ((spec (find-buffer-visiting (tlaplus-test-fixture "Counter.tla"))))
+            (should spec)
+            (should (= (with-current-buffer spec (line-number-at-pos)) 6))))
+      (kill-buffer buf)
+      (when-let* ((b (find-buffer-visiting (tlaplus-test-fixture "Counter.tla"))))
+        (kill-buffer b)))))
 
 ;;;; Running (asynchronously, with a stand-in for TLC)
 
@@ -134,6 +153,23 @@
                                     (buffer-string)))
             (should (string-match-p "^fine$" (buffer-string)))))
       (kill-buffer buf))))
+
+(ert-deftest tlaplus-tlc-test-killing-buffer-removes-metadir ()
+  (let* ((meta nil)
+         (tlaplus-tlc-metadir 'temp)
+         (model (tlaplus-model-create
+                 :spec (expand-file-name "Spec.tla" temporary-file-directory))))
+    ;; Stand in for TLC with a long-running process.
+    (cl-letf (((symbol-function 'tlaplus-model-command-line)
+               (lambda (_m dir) (setq meta dir) '("sleep" "30"))))
+      (let* ((buf (tlaplus-tlc-run (list model) :display nil))
+             (proc (get-buffer-process buf)))
+        (should (file-directory-p meta))
+        (kill-buffer buf)
+        (with-timeout (10 (error "Process did not exit"))
+          (while (process-live-p proc) (accept-process-output nil 0.05)))
+        (accept-process-output nil 0.1)
+        (should-not (file-exists-p meta))))))
 
 (ert-deftest tlaplus-tlc-test-missing-tools-is-an-error-result ()
   (let* ((tlaplus-tools-jar nil) (tlaplus-use-nix nil) (exec-path nil)

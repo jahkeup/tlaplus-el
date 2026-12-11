@@ -139,7 +139,13 @@ spec and an annotated implementation file under src/."
             (while (not done) (accept-process-output nil 0.1)))
           (should (equal (mapcar #'tlaplus-result-status done) '(fail pass)))
           (should (equal (tlaplus-result-message (car done))
-                         "Invariant Small is violated."))))
+                         "Invariant Small is violated."))
+          ;; Each model announces its directory for `next-error'.
+          (with-current-buffer tlaplus-tlc-buffer-name
+            (should (string-search
+                     (format "Entering directory '%s'"
+                             (file-name-as-directory (expand-file-name "specs" root)))
+                     (buffer-string))))))
       (kill-buffer tlaplus-tlc-buffer-name))))
 
 (provide 'tlaplus-project-test)
