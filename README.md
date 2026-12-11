@@ -21,6 +21,8 @@ replacing them. Requires Emacs 30.1 or newer.
 | TLC | Run one model, one invariant/property of a model, or the whole project suite. Output is in a `compilation-mode` buffer, so `next-error` visits trace states and error locations. Each run ends with a PASS/FAIL summary. |
 | Implementation wiring | `tlaplus-dev-mode` and `tlaplus-model:` annotations run the models relevant to the code you're editing, falling back to the whole suite. |
 | PlusCal | `tlaplus-pcal-translate` translates in place and jumps to translation errors. |
+| Org | `tlaplus`/`tla` and `tlaplus-cfg` blocks: editing, Babel evaluation (check, parse, translate, typeset) with `:cache`, and TLATeX output for LaTeX and HTML export. |
+| TLATeX | Typeset a spec as PDF, TLA+ fragments as LaTeX or SVG/PDF images, and `tla` environments of LaTeX documents, with AUCTeX support. |
 | ERT | `tlaplus-ert-deftest` and `tlaplus-ert-run-suite` run model checks as ERT tests. |
 | Tools | The TLA+ tools are found as installed programs (`tlc`, `tlasany`, `pcal`, … as packaged by nixpkgs' `tlaplus18`), from an explicit `tla2tools.jar`, or are fetched on demand with `nix shell`. |
 
@@ -149,6 +151,7 @@ In `tlaplus-mode` (`C-c C-t` also holds every command, see below):
 | `C-c C-p` | `tlaplus-pcal-translate` |
 | `C-c C-o` | `ff-find-other-file`: toggle between `Spec.tla` and `Spec.cfg` |
 | `C-c C-z` | `tlaplus-repl` |
+| `C-c C-e` | `tlaplus-tex-buffer`: typeset as PDF with TLATeX |
 
 `tlaplus-command-map` (on `C-c C-t` in TLA+ buffers and on
 `tlaplus-dev-mode-prefix`, `C-c +` by default, in `tlaplus-dev-mode`):
@@ -163,6 +166,7 @@ In `tlaplus-mode` (`C-c C-t` also holds every command, see below):
 | `c` | `tlaplus-sany-check` |
 | `p` | `tlaplus-pcal-translate` |
 | `i` | `tlaplus-repl` |
+| `e` | `tlaplus-tex-buffer` |
 
 ### What `tlaplus-test-dwim` runs
 
@@ -223,6 +227,76 @@ Hook into results with `tlaplus-run-finished-functions`, which is called
 with a list of `tlaplus-result` structs (`tlaplus-result-status` is `pass`,
 `fail` or `error`).
 
+### Org
+
+`tlaplus` (or `tla`) and `tlaplus-cfg` source blocks edit with
+`tlaplus-mode` and `tlaplus-cfg-mode` (`C-c '`), are highlighted in place,
+and tangle with `:tangle`. Babel evaluation (`ob-tlaplus`) is autoloaded;
+the `:action` header argument chooses what `C-c C-c` does:
+
+| `:action` | Result |
+|---|---|
+| `check` (default) | Model checks the block with the model given by `:cfg` (a named `tlaplus-cfg` block or a `.cfg` file; default `MODULE.cfg` beside the Org file). `:invariant NAME` checks only that invariant or property, `:checker` and `:args` as for models, `:report` is `summary`, `table`, `trace` (the counterexample) or `output`. |
+| `parse` | The parser's (SANY's) errors, at the block's own line numbers. |
+| `translate` | The module with its PlusCal algorithm translated (use `:wrap src tlaplus`). |
+| `typeset` | TLATeX's LaTeX (with `:results latex`), or an image with `:results file :file spec.svg` (or `.pdf`). `:kind pcal` / `ppcal` typesets a PlusCal algorithm. |
+
+A block may hold a fragment instead of a module; it is wrapped in a module
+named by `:module` (default `Spec`) that extends `:extends`. Modules beside
+the Org file can be extended. `:noweb` composes blocks, and a
+`tlaplus-cfg` block with `:spec NAME` checks that spec.
+
+```org
+#+name: model
+#+begin_src tlaplus-cfg
+CONSTANT Max = 3
+SPECIFICATION Spec
+INVARIANTS TypeOK Small
+#+end_src
+
+#+name: counter
+#+begin_src tlaplus :cfg model :cache yes :exports both
+---- MODULE Counter ----
+...
+====
+#+end_src
+
+#+RESULTS[d5ad7c…]: counter
+: FAIL Counter: Invariant Small is violated.
+```
+
+Results are ordinary Babel results. With `:cache yes` a report is kept, and
+reused by export, until the block or its header arguments change, so
+publishing does not re-run TLC. For export, typeset blocks give LaTeX for
+`ox-latex` (TLATeX's style is inlined into the exported `.tex`, so it
+builds without `tlatex.sty`) and SVG images for `ox-html`. LaTeX cannot
+include SVG, so use `.pdf` images or LaTeX results for LaTeX exports.
+
+### TLATeX and AUCTeX
+
+TLATeX needs a TeX installation (`latex`, `pdflatex`; images also use
+`dvisvgm` and the `standalone` class).
+
+* `C-c C-e` (`tlaplus-tex-buffer`) typesets the current spec as a PDF, with
+  `tlaplus-tex-module-arguments` (default `-shade`), in a temporary
+  directory so no TLATeX files land beside the spec.
+* `tlaplus-tex-typeset` and `tlaplus-tex-render` typeset TLA+ or PlusCal
+  as LaTeX, or as an SVG/PDF image, for use from Lisp.
+* LaTeX documents that `\usepackage{tlatex}` and write TLA+ in `tla`,
+  `pcal` or `ppcal` environments get AUCTeX support once AUCTeX opens them:
+  the environments are known and treated as verbatim, and `C-c C-c TLATeX`
+  typesets them in place (TLATeX adds a `tlatex` environment after each;
+  running it again updates them) and puts `tlatex.sty` beside the
+  document if it has none, so the next LaTeX run builds. Without AUCTeX,
+  `M-x tlaplus-tex-process-file` does the same.
+
+`tlatex.sty` ships inside `tla2tools.jar`. The package regenerates an
+identical copy from TLATeX's own output into `tlaplus-tex-cache-directory`,
+which works however the tools are installed, or uses
+`tlaplus-tex-style-file`. TLATeX's LaTeX mode (`tla2tex.TeX`) has no wrapper
+in nixpkgs; it runs with `tlaplus-tools-jar` or with the Java and jar of an
+installed `tlc`/`tlatex` wrapper.
+
 ### ERT
 
 ```elisp
@@ -248,8 +322,9 @@ with a list of `tlaplus-result` structs (`tlaplus-result-status` is `pass`,
 
 ## Development
 
-Everything needed (Emacs 31 and 30, package-lint, the tree-sitter grammar and
-the TLA+ 1.8 tools) comes from the Nix flake:
+Everything needed (Emacs 31 and 30, package-lint, AUCTeX, the tree-sitter
+grammar, the TLA+ 1.8 tools and TeX Live for TLATeX) comes from the Nix
+flake:
 
 ```sh
 scripts/nix-run                       # make check (compile, lint, test) on Emacs 31
