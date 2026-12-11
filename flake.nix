@@ -59,10 +59,25 @@
             };
           };
 
-          # An Emacs with the lint dependencies, plus the tlaplus grammar
-          # built against that Emacs' own tree-sitter.
+          # TeX for TLATeX: LaTeX, dvisvgm and the standalone class for
+          # images, and the packages of Org's default LaTeX preamble.
+          texlive = pkgs.texliveSmall.withPackages (
+            ps: with ps; [
+              standalone
+              dvisvgm
+              wrapfig
+              capt-of
+              ulem
+            ]
+          );
+
+          # An Emacs with the lint and integration-test dependencies, plus
+          # the tlaplus grammar built against that Emacs' own tree-sitter.
           mkToolchain = emacs: {
-            emacs = emacs.pkgs.withPackages (epkgs: [ epkgs.package-lint ]);
+            emacs = emacs.pkgs.withPackages (epkgs: [
+              epkgs.package-lint
+              epkgs.auctex
+            ]);
             grammars = emacs.pkgs.treesit-grammars.with-grammars (g: [ g.tree-sitter-tlaplus ]);
           };
 
@@ -81,6 +96,7 @@
           inputsFor = tc: [
             tc.emacs
             tlaplus
+            texlive
             pkgs.gnumake
           ];
 
