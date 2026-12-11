@@ -34,6 +34,31 @@
           # TLA+ tools: the 1.8 series (tlc, tlasany, pcal, tlatex, tlarepl).
           tlaplus = pkgs.tlaplus18;
 
+          # An alternative checker with TLC's command line, messages and exit
+          # codes, held to the same contract by `make conformance'.
+          tla-rs = pkgs.rustPlatform.buildRustPackage {
+            pname = "tla-rs";
+            version = "0.3.0";
+            src = pkgs.fetchFromGitHub {
+              owner = "bbcvc";
+              repo = "tla-rs";
+              rev = "v0.3.0";
+              hash = "sha256-2fBkPQcS+Ubv66Ig0oEGGUsvAOeeo20Rsdk7niD4r6M=";
+            };
+            cargoHash = "sha256-yq1cOKKGMzRYJC5SG890wPoPOtU5SGEuLGYmeFMLyYA=";
+            cargoBuildFlags = [
+              "-p"
+              "tla-tools"
+            ];
+            doCheck = false;
+            meta = {
+              description = "TLA+ model checker in Rust with TLC's interface";
+              homepage = "https://github.com/bbcvc/tla-rs";
+              license = pkgs.lib.licenses.mit;
+              mainProgram = "tla-rs";
+            };
+          };
+
           # An Emacs with the lint dependencies, plus the tlaplus grammar
           # built against that Emacs' own tree-sitter.
           mkToolchain = emacs: {
@@ -81,15 +106,21 @@
             recipe = ./recipes/tlaplus;
           };
 
-          # Run a make target hermetically against a toolchain.
+          # Run a make target hermetically against a toolchain, optionally
+          # with extra packages and environment.
           mkCheck =
             name: tc: target:
+            {
+              extraInputs ? [ ],
+              extraEnv ? { },
+            }:
             pkgs.stdenvNoCC.mkDerivation (
               env tc
+              // extraEnv
               // {
                 name = "tlaplus-el-${name}";
                 src = ./.;
-                nativeBuildInputs = inputsFor tc;
+                nativeBuildInputs = inputsFor tc ++ extraInputs;
                 dontConfigure = true;
                 buildPhase = ''
                   export HOME=$TMPDIR
@@ -116,11 +147,11 @@
             };
 
           mkShell =
-            tc:
+            tc: extra:
             pkgs.mkShell (
               env tc
               // {
-                packages = inputsFor tc;
+                packages = inputsFor tc ++ extra;
               }
             );
         in
@@ -128,6 +159,7 @@
           inherit
             pkgs
             tlaplus
+            tla-rs
             tlaplus-el
             tlaplus-melpa
             toolchains
@@ -145,13 +177,19 @@
         # Re-exported so projects can point `tlaplus-nix-installable' at
         # this flake, e.g. "github:jahkeup/tlaplus-el#tlaplus".
         tlaplus = s.tlaplus;
+        tla-rs = s.tla-rs;
       });
 
       checks = forAllSystems (s: {
-        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "test";
-        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "test";
-        compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile";
-        lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint";
+        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "test" { };
+        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "test" { };
+        compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile" { };
+        lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint" { };
+        # Every implementation against TLA+ 1.8, failing if one is missing.
+        conformance-tla-rs = s.mkCheck "conformance-tla-rs" s.toolchains.emacs31 "conformance" {
+          extraInputs = [ s.tla-rs ];
+          extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "tlc sany tla-rs";
+        };
         build = s.tlaplus-el;
         melpa = s.tlaplus-melpa;
       });
@@ -162,11 +200,14 @@
         test = s.mkApp "test" s.toolchains.emacs31 "test";
         test-emacs30 = s.mkApp "test-emacs30" s.toolchains.emacs30 "test";
         lint = s.mkApp "lint" s.toolchains.emacs31 "lint";
+        conformance = s.mkApp "conformance" s.toolchains.emacs31 "conformance";
       });
 
       devShells = forAllSystems (s: {
-        default = s.mkShell s.toolchains.emacs31;
-        emacs30 = s.mkShell s.toolchains.emacs30;
+        default = s.mkShell s.toolchains.emacs31 [ ];
+        emacs30 = s.mkShell s.toolchains.emacs30 [ ];
+        # With the alternative checkers too: NIX_SHELL=tla-rs scripts/nix-run make conformance
+        tla-rs = s.mkShell s.toolchains.emacs31 [ s.tla-rs ];
       });
 
       formatter = forAllSystems (s: s.pkgs.nixfmt);
