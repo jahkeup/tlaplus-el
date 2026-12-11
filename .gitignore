@@ -1,0 +1,8 @@
+*.elc
+*-autoloads.el
+/result
+/result-*
+# TLC artefacts
+states/
+*_TTrace_*.tla
+*_TTrace_*.bin

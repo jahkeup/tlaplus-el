@@ -1,0 +1,40 @@
+# tlaplus.el -- build, test and lint with a plain `emacs -batch'.
+#
+# Everything here works with any Emacs 30+ on PATH.  For a fully
+# reproducible environment (Emacs, package-lint, tree-sitter grammar and
+# the TLA+ 1.8 tools) use `scripts/nix-run make <target>' or `nix flake check'.
+
+EMACS ?= emacs
+BATCH  = $(EMACS) -Q --batch -L .
+
+SRCS  := $(filter-out %-pkg.el %-autoloads.el,$(wildcard *.el))
+TESTS := $(wildcard test/*-test.el)
+ELCS  := $(SRCS:.el=.elc)
+
+.PHONY: all check compile test lint checkdoc package-lint autoloads clean
+
+all: check
+
+check: compile lint test
+
+compile: clean
+	$(BATCH) --eval '(setq byte-compile-error-on-warn t)' \
+	  -f batch-byte-compile $(SRCS)
+
+autoloads:
+	$(BATCH) --eval '(loaddefs-generate "." "tlaplus-autoloads.el" nil nil nil t)'
+
+test:
+	$(BATCH) -L test -l test/tlaplus-test-helper.el \
+	  $(addprefix -l ,$(TESTS)) -f ert-run-tests-batch-and-exit
+
+lint: checkdoc package-lint
+
+checkdoc:
+	$(BATCH) -l test/tlaplus-lint.el -f tlaplus-lint-checkdoc $(SRCS)
+
+package-lint:
+	$(BATCH) -l test/tlaplus-lint.el -f tlaplus-lint-package $(SRCS)
+
+clean:
+	rm -f $(ELCS) tlaplus-autoloads.el

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# nix-run -- run a command inside this repository's reproducible Nix
+# environment (Emacs, package-lint, tree-sitter-tlaplus and TLA+ 1.8 tools).
+#
+# Usage:
+#   scripts/nix-run                    # make check, against the newest Emacs
+#   scripts/nix-run make test          # any command
+#   NIX_SHELL=emacs30 scripts/nix-run make test   # oldest supported Emacs
+#
+# The flake can be overridden with TLAPLUS_FLAKE (defaults to this repo).
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+flake="${TLAPLUS_FLAKE:-$root}"
+shell="${NIX_SHELL:-default}"
+
+if ! command -v nix >/dev/null 2>&1; then
+  echo "nix-run: nix is not installed; see https://nixos.org/download" >&2
+  exit 127
+fi
+
+if [ "$#" -eq 0 ]; then
+  set -- make check
+fi
+
+cd "$root"
+exec nix --extra-experimental-features 'nix-command flakes' \
+  develop "${flake}#${shell}" --command "$@"
