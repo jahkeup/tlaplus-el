@@ -91,6 +91,32 @@
   (tlaplus-test-with-buffer #'tlaplus-mode "while == 1\n"
     (should-not (eq (tlaplus-mode-test--face-at "while") 'font-lock-keyword-face))))
 
+(defun tlaplus-mode-test--type (text)
+  "Insert TEXT one character at a time, querying syntax as an editor would."
+  (dolist (c (string-to-list text))
+    (insert c)
+    (syntax-ppss)))
+
+(ert-deftest tlaplus-mode-test-pluscal-typed-incrementally ()
+  ;; "(*" and "--algorithm" typed on separate lines.
+  (with-temp-buffer
+    (tlaplus-mode)
+    (tlaplus-mode-test--type "A == 1\n(*\n--algorithm foo {\n  { x := 1; }\n} *)\nB == 2\n")
+    (should-not (tlaplus-mode-test--in-comment-p "x := 1"))
+    (should-not (tlaplus-mode-test--in-comment-p "B =="))))
+
+(ert-deftest tlaplus-mode-test-pluscal-removed-incrementally ()
+  ;; Deleting "--algorithm" turns the block back into a comment.
+  (with-temp-buffer
+    (tlaplus-mode)
+    (insert "(*\n--algorithm foo {\n  { x := 1; }\n} *)\nB == 2\n")
+    (should-not (tlaplus-mode-test--in-comment-p "x := 1"))
+    (goto-char (point-min))
+    (search-forward "--algorithm")
+    (replace-match "notes")
+    (should (tlaplus-mode-test--in-comment-p "x := 1"))
+    (should-not (tlaplus-mode-test--in-comment-p "B =="))))
+
 ;;;; Font lock
 
 (ert-deftest tlaplus-mode-test-font-lock ()

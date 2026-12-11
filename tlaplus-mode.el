@@ -213,6 +213,28 @@ closing \"*)\", or nil when the algorithm is unterminated."
     (when (re-search-backward "^====+[ \t]*$" nil t)
       (line-end-position))))
 
+(defun tlaplus--syntax-propertize-extend-region (start end)
+  "Extend the START..END region to cover PlusCal delimiters that may change.
+The \"(*\" opening an algorithm can lie well before an edit that makes
+or unmakes the algorithm, e.g. typing \"--algorithm\" on the next line.
+Re-propertize from the opener of any block containing START, and from
+a previously neutralised opener that no longer starts a block."
+  (let ((new start)
+        (case-fold-search nil))
+    (when-let* ((block (tlaplus-pluscal-block-at start)))
+      (setq new (min new (car block))))
+    (save-excursion
+      (goto-char start)
+      (let ((dot (string-to-syntax ".")) found)
+        (while (and (not found) (search-backward "(*" nil t))
+          (when (equal (get-text-property (point) 'syntax-table) dot)
+            (setq found t)
+            (unless (assq (point) (tlaplus-pluscal-blocks))
+              (setq new (min new (point))))))))
+    (when (< new start)
+      (syntax-ppss-flush-cache new)
+      (cons new end))))
+
 (defun tlaplus-syntax-propertize (start end)
   "Apply syntax properties between START and END.
 Marks \\* line comments, makes PlusCal algorithm delimiters plain
@@ -987,6 +1009,8 @@ Each element is (NAME POSITION KIND), where KIND is one of
   :group 'tlaplus
   :syntax-table tlaplus-mode-syntax-table
   (setq-local syntax-propertize-function #'tlaplus-syntax-propertize)
+  (add-hook 'syntax-propertize-extend-region-functions
+            #'tlaplus--syntax-propertize-extend-region nil t)
   (setq-local font-lock-defaults '(tlaplus-font-lock-keywords nil nil))
   (setq-local font-lock-multiline t)
   (setq-local indent-line-function #'tlaplus-indent-line)
