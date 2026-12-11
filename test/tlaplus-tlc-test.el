@@ -160,8 +160,10 @@
          (model (tlaplus-model-create
                  :spec (expand-file-name "Spec.tla" temporary-file-directory))))
     ;; Stand in for TLC with a long-running process.
-    (cl-letf (((symbol-function 'tlaplus-model-command-line)
-               (lambda (_m dir) (setq meta dir) '("sleep" "30"))))
+    (cl-letf (((symbol-function 'tlaplus-model-invocation)
+               (lambda (_m dir &rest _)
+                 (setq meta dir)
+                 (cons '("sleep" "30") process-environment))))
       (let* ((buf (tlaplus-tlc-run (list model) :display nil))
              (proc (get-buffer-process buf)))
         (should (file-directory-p meta))

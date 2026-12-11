@@ -29,14 +29,10 @@
 ;;; Code:
 
 (require 'tlaplus-core)
+(require 'tlaplus-backend)
 (require 'compile)
 (require 'comint)
 (require 'subr-x)
-
-(defcustom tlaplus-tlc-arguments '("-workers" "auto" "-noGenerateSpecTE")
-  "Extra arguments passed to TLC for every model."
-  :group 'tlaplus
-  :type '(repeat string))
 
 (defcustom tlaplus-tlc-metadir 'temp
   "Where TLC writes its states directory.
@@ -71,12 +67,14 @@ directory (relative to the spec)."
 
 (cl-defstruct (tlaplus-model (:constructor tlaplus-model-create)
                              (:copier nil))
-  "Something to check with TLC.
+  "Something to check with a model checker.
 NAME labels it in summaries.  SPEC is the .tla file and CONFIG the TLC
-configuration (nil to let TLC use SPEC's .cfg).  ARGUMENTS are extra TLC
-arguments.  When COMMAND (a shell command string) is non-nil it is run
-instead of TLC, in DIRECTORY, and judged by its exit status."
-  name spec config arguments command directory)
+configuration (nil to let the checker use SPEC's .cfg).  ARGUMENTS are
+extra checker arguments.  CHECKER names the checker to use (see
+`tlaplus-checkers'), nil for the run's or `tlaplus-checker'.  When
+COMMAND (a shell command string) is non-nil it is run instead, in
+DIRECTORY, and judged by its exit status."
+  name spec config arguments command directory checker)
 
 (cl-defstruct (tlaplus-result (:constructor tlaplus-result-create)
                               (:copier nil))
@@ -103,31 +101,46 @@ summarises the first error.  STATES and DISTINCT are state counts."
              (file-name-directory (expand-file-name (tlaplus-model-spec model))))
         default-directory))))
 
-(defun tlaplus-model-command-line (model &optional metadir)
-  "Return the command line (a list) checking MODEL.
-METADIR, when non-nil, is passed to TLC as -metadir."
-  (if-let* ((cmd (tlaplus-model-command model)))
-      (list shell-file-name shell-command-switch cmd)
-    (let ((spec (tlaplus-model-spec model))
-          (cfg (tlaplus-model-config model))
-          (dir (tlaplus-model-default-directory model)))
-      (unless spec (error "Model %s has no spec" (tlaplus-model-display-name model)))
-      (apply #'tlaplus-tool-command 'tlc
-             (append tlaplus-tlc-arguments
-                     (tlaplus-model-arguments model)
-                     (and metadir (list "-metadir" (file-local-name metadir)))
-                     (and cfg (list "-config"
-                                    (file-relative-name (expand-file-name cfg dir)
-                                                        dir)))
-                     (list (file-relative-name (expand-file-name spec dir) dir)))))))
+(defun tlaplus-model-checker-object (model &optional default)
+  "Return the `tlaplus-checker' for MODEL.
+That is MODEL's own checker, else DEFAULT, else `tlaplus-checker'."
+  (tlaplus-checker-get (or (tlaplus-model-checker model) default tlaplus-checker)))
 
-(defun tlaplus--metadir-for (model)
+(defun tlaplus-model-invocation (model &optional metadir checker)
+  "Return (COMMAND . ENVIRONMENT) checking MODEL.
+METADIR, when non-nil, is passed as -metadir to checkers taking it.
+CHECKER is the default checker name, see `tlaplus-model-checker-object'."
+  (let ((dir (tlaplus-model-default-directory model)))
+    (if-let* ((cmd (tlaplus-model-command model)))
+        (cons (list shell-file-name shell-command-switch cmd)
+              (tlaplus-process-environment dir))
+      (let ((spec (tlaplus-model-spec model))
+            (cfg (tlaplus-model-config model)))
+        (unless spec (error "Model %s has no spec" (tlaplus-model-display-name model)))
+        (tlaplus-checker-invocation
+         (tlaplus-model-checker-object model checker)
+         (file-relative-name (expand-file-name spec dir) dir)
+         :config (and cfg (file-relative-name (expand-file-name cfg dir) dir))
+         :arguments (tlaplus-model-arguments model)
+         :metadir metadir
+         :directory dir)))))
+
+(defun tlaplus-model-command-line (model &optional metadir checker)
+  "Return the command line (a list) checking MODEL.
+METADIR and CHECKER are as for `tlaplus-model-invocation'."
+  (car (tlaplus-model-invocation model metadir checker)))
+
+(defun tlaplus--metadir-for (model &optional checker)
   "Return the metadir to use for MODEL and whether it is temporary.
 A temporary metadir is created on the host where MODEL runs (see
-`make-nearby-temp-file'), so remote runs get a remote directory."
+`make-nearby-temp-file'), so remote runs get a remote directory.
+None is made for commands or checkers without -metadir; CHECKER is
+the default checker name."
   (pcase tlaplus-tlc-metadir
     ('nil (cons nil nil))
-    ('temp (if (tlaplus-model-command model)
+    ('temp (if (or (tlaplus-model-command model)
+                   (not (tlaplus-checker-metadir
+                         (tlaplus-model-checker-object model checker))))
                (cons nil nil)
              (let ((default-directory (tlaplus-model-default-directory model)))
                (cons (make-nearby-temp-file "tlaplus-states-" t) t))))
@@ -136,84 +149,14 @@ A temporary metadir is created on the host where MODEL runs (see
                              (tlaplus-model-default-directory model))
            nil))))
 
-;;;; Output classification
-
-(defconst tlaplus-tlc-exit-codes
-  '((0 . "success") (10 . "assumption violated") (11 . "deadlock reached")
-    (12 . "safety violation") (13 . "liveness violation")
-    (14 . "assertion failed") (75 . "spec parse error")
-    (76 . "config parse error") (77 . "state space too large")
-    (150 . "TLC error") (151 . "configuration error") (152 . "system error")
-    (153 . "TLC failure") (255 . "fatal error"))
-  "Known TLC exit statuses.")
-
-(defconst tlaplus--sany-detail-re
-  (rx bol (or "Lexical error" "Encountered" "Cannot find" "Unknown operator"
-              "Could not parse")
-      (+ nonl))
-  "Regexp matching the most useful line of a SANY failure.")
-
-(defun tlaplus--error-paragraph (output start)
-  "Return the error message in OUTPUT beginning at START as one line.
-Continuation lines are joined until a blank line or the next message."
-  (let ((lines nil) (pos start) (done nil))
-    (while (and (not done) (< pos (length output)))
-      (let* ((eol (or (string-search "\n" output pos) (length output)))
-             (line (string-trim (substring output pos eol))))
-        (if (or (string-empty-p line)
-                (and lines (string-match-p
-                            (rx bos (or "Error:" "State " "Finished" "The behavior"
-                                        (seq (+ digit) " states")))
-                            line)))
-            (setq done t)
-          (push line lines)
-          (setq pos (1+ eol)))))
-    (truncate-string-to-width (string-join (nreverse lines) " ") 240 nil nil "...")))
-
-(defun tlaplus-tlc-classify (output exit-code &optional command-p)
-  "Return a plist describing TLC OUTPUT that ended with EXIT-CODE.
-The plist has :status, :message, :states and :distinct.  With
-COMMAND-P the output came from a plain command, so only EXIT-CODE
-matters."
-  (let ((status
-         (cond
-          ((and (eql exit-code 0)
-                (or command-p
-                    (not (string-match-p "^Error: " output))))
-           'pass)
-          ((or command-p (and (integerp exit-code) (<= 10 exit-code 14)))
-           'fail)
-          ;; Older TLC releases exit 0 on violations; trust the output.
-          ((and (eql exit-code 0)
-                (string-match-p
-                 (rx bol "Error: " (or "Invariant" "Deadlock" "Temporal"
-                                       "Action property" "The first argument of Assert"
-                                       "Assumption"))
-                 output))
-           'fail)
-          (t 'error)))
-        message states distinct)
-    (when (string-match (rx bol "Error: " (group (+ nonl))) output)
-      (setq message (tlaplus--error-paragraph output (match-beginning 1))))
-    (when (and message (string-prefix-p "Parsing or semantic" message)
-               (string-match tlaplus--sany-detail-re output))
-      (setq message (concat message " " (match-string 0 output))))
-    (unless message
-      (cond ((eq status 'pass) nil)
-            ((string-match tlaplus--sany-detail-re output)
-             (setq message (match-string 0 output)))
-            (t (setq message (or (alist-get exit-code tlaplus-tlc-exit-codes)
-                                 (format "exited with status %s" exit-code))))))
-    (when (string-match (rx bol (group (+ digit)) " states generated, "
-                            (group (+ digit)) " distinct states found")
-                        output)
-      (setq states (string-to-number (match-string 1 output))
-            distinct (string-to-number (match-string 2 output))))
-    (list :status status :message message :states states :distinct distinct)))
-
-(defun tlaplus--make-result (model output exit-code)
-  "Return a `tlaplus-result' for MODEL from OUTPUT and EXIT-CODE."
-  (let ((c (tlaplus-tlc-classify output exit-code (tlaplus-model-command model))))
+(defun tlaplus--make-result (model output exit-code &optional checker)
+  "Return a `tlaplus-result' for MODEL from OUTPUT and EXIT-CODE.
+CHECKER is the default checker name; its classifier reads OUTPUT."
+  (let ((c (if (tlaplus-model-command model)
+               (tlaplus-tlc-classify output exit-code t)
+             (funcall (tlaplus-checker-classify
+                       (tlaplus-model-checker-object model checker))
+                      output exit-code nil))))
     (tlaplus-result-create :model model :exit-code exit-code
                            :status (plist-get c :status)
                            :message (plist-get c :message)
@@ -222,15 +165,16 @@ matters."
 
 ;;;; Synchronous runs
 
-(defun tlaplus-tlc-run-sync (model)
+(defun tlaplus-tlc-run-sync (model &optional checker)
   "Check MODEL synchronously and return a `tlaplus-result'.
-The output is available as the result's message and in the buffer
-\" *tlaplus-output*\"."
+CHECKER names the checker for a MODEL that names none.  The output is
+in the buffer \" *tlaplus-output*\"."
   (let* ((dir (tlaplus-model-default-directory model))
          (default-directory dir)
-         (meta (tlaplus--metadir-for model))
-         (cmd (tlaplus-model-command-line model (car meta)))
-         (process-environment (tlaplus-process-environment dir))
+         (meta (tlaplus--metadir-for model checker))
+         (invocation (tlaplus-model-invocation model (car meta) checker))
+         (cmd (car invocation))
+         (process-environment (cdr invocation))
          (buf (get-buffer-create " *tlaplus-output*")))
     (unwind-protect
         (with-current-buffer buf
@@ -238,32 +182,10 @@ The output is available as the result's message and in the buffer
           (setq default-directory dir)
           (erase-buffer)
           (let ((code (apply #'process-file (car cmd) nil t nil (cdr cmd))))
-            (tlaplus--make-result model (buffer-string) code)))
+            (tlaplus--make-result model (buffer-string) code checker)))
       (when (cdr meta) (delete-directory (car meta) t)))))
 
 ;;;; Compilation mode for TLC and SANY output
-
-(defun tlaplus--sany-current-file ()
-  "Return the file SANY was parsing at the current match, for compilation."
-  (save-match-data
-    (save-excursion
-      (when (re-search-backward "^Parsing file \\([^ \n]+\\.tla\\)" nil t)
-        (list (match-string-no-properties 1))))))
-
-(defconst tlaplus-tlc-error-regexp-alist-alist
-  `((tlaplus-location
-     ,(rx (? (group "State " (+ digit) ": <" (*? (not (in ">\n")))))
-          (in "Ll") "ine " (group (+ digit)) ", col" (? "umn") " "
-          (group (+ digit)) " to line " (group (+ digit)) ", col" (? "umn") " "
-          (group (+ digit)) " " (or "of module" "in") " "
-          (group (+ (in "A-Za-z0-9_"))))
-     ;; Trace states are warnings so `next-error' visits them.
-     (6 "%s.tla") (2 . 4) (3 . 5) (1 . nil))
-    (tlaplus-sany-parse
-     ,(rx bol (or "Encountered " "Lexical error ") (*? nonl)
-          "at line " (group (+ digit)) ", column " (group (+ digit)))
-     tlaplus--sany-current-file 1 2 2))
-  "Compilation error regexps for TLC and SANY output.")
 
 (defvar tlaplus-tlc-font-lock-keywords
   `((,(rx bol "Error: " (+ nonl)) . 'tlaplus-fail-face)
@@ -281,9 +203,9 @@ The output is available as the result's message and in the buffer
 Locations in error traces and parse errors are navigable with
 \\[next-error]; states can be folded with `outline-minor-mode'."
   (setq-local compilation-error-regexp-alist-alist
-              tlaplus-tlc-error-regexp-alist-alist)
+              (tlaplus-checker-error-regexp-alist))
   (setq-local compilation-error-regexp-alist
-              (mapcar #'car tlaplus-tlc-error-regexp-alist-alist))
+              (mapcar #'car compilation-error-regexp-alist-alist))
   (setq-local compilation-mode-font-lock-keywords
               (append tlaplus-tlc-font-lock-keywords
                       compilation-mode-font-lock-keywords))
@@ -293,7 +215,8 @@ Locations in error traces and parse errors are navigable with
 ;;;; Asynchronous runs
 
 (defvar tlaplus--last-run nil
-  "The last run started by `tlaplus-tlc-run', as (MODELS . TITLE).")
+  "The last run started by `tlaplus-tlc-run', as (MODELS . KEYS).
+KEYS are the :title and :checker it was started with.")
 
 (defvar-local tlaplus--queue nil
   "Models still to run in this buffer.")
@@ -309,6 +232,9 @@ Locations in error traces and parse errors are navigable with
 
 (defvar-local tlaplus--current nil
   "Plist describing the model currently running in this buffer.")
+
+(defvar-local tlaplus--checker nil
+  "Checker used by the current run for models that name none.")
 
 (defvar-local tlaplus--finish-callback nil
   "Function called with the results when the current run ends.")
@@ -341,29 +267,37 @@ Locations in error traces and parse errors are navigable with
       (let* ((model (pop tlaplus--queue))
              (dir (tlaplus-model-default-directory model))
              (default-directory dir)
-             (meta (tlaplus--metadir-for model))
-             (cmd (condition-case err
-                      (tlaplus-model-command-line model (car meta))
-                    (error (list :error (error-message-string err))))))
+             (meta (cons nil nil))
+             (invocation
+              (condition-case err
+                  (progn
+                    (setq meta (tlaplus--metadir-for model tlaplus--checker))
+                    (tlaplus-model-invocation model (car meta) tlaplus--checker))
+                (error (list :error (error-message-string err)))))
+             (cmd (car invocation)))
         (tlaplus--insert
-         (format "\n=== %s%s\n" (tlaplus-model-display-name model)
+         (format "\n=== %s%s%s\n" (tlaplus-model-display-name model)
                  (if-let* ((cfg (tlaplus-model-config model)))
                      (format " (%s)" (file-relative-name cfg dir))
-                   ""))
+                   "")
+                 (if (tlaplus-model-command model)
+                     ""
+                   (format " [%s]" (or (tlaplus-model-checker model)
+                                       tlaplus--checker tlaplus-checker))))
          ;; Recognised by `compilation-directory-matcher', so locations
          ;; in this model's output resolve against its own directory.
          (format "tlaplus: Entering directory '%s'\n" dir))
-        (if (eq (car cmd) :error)
+        (if (eq (car invocation) :error)
             ;; The command could not be built (e.g. the tools are missing).
             (progn
               (when (cdr meta) (delete-directory (car meta) t))
-              (tlaplus--insert (cadr cmd) "\n")
+              (tlaplus--insert (cadr invocation) "\n")
               (push (tlaplus-result-create :model model :status 'error
-                                           :message (cadr cmd))
+                                           :message (cadr invocation))
                     tlaplus--results)
               (tlaplus--start-next buffer))
           (tlaplus--insert (combine-and-quote-strings cmd) "\n\n")
-          (let* ((process-environment (tlaplus-process-environment dir))
+          (let* ((process-environment (cdr invocation))
                  (start (point-max))
                  (proc (make-process
                         :name "tlaplus"
@@ -399,7 +333,7 @@ Locations in error traces and parse errors are navigable with
                  (output (buffer-substring-no-properties
                           (plist-get current :start) (point-max)))
                  (code (process-exit-status proc))
-                 (result (tlaplus--make-result model output code)))
+                 (result (tlaplus--make-result model output code tlaplus--checker)))
             (push result tlaplus--results)
             (setq tlaplus--current nil)
             (tlaplus--insert
@@ -444,12 +378,14 @@ Locations in error traces and parse errors are navigable with
         (funcall tlaplus--finish-callback results))
       (run-hook-with-args 'tlaplus-run-finished-functions results))))
 
-(cl-defun tlaplus-tlc-run (models &key title callback (display t))
+(cl-defun tlaplus-tlc-run (models &key title checker callback (display t))
   "Check MODELS (a list of `tlaplus-model') one after another.
 Output goes to `tlaplus-tlc-buffer-name' in `tlaplus-tlc-mode'.  TITLE
-labels the run.  CALLBACK, if non-nil, is called with the list of
-`tlaplus-result's when all models have finished.  When DISPLAY is
-non-nil (the default) the buffer is displayed.  Return the buffer."
+labels the run.  CHECKER names the checker for models that name none
+\(default: `tlaplus-checker').  CALLBACK, if non-nil, is called with the
+list of `tlaplus-result's when all models have finished.  When DISPLAY
+is non-nil (the default) the buffer is displayed.  Return the buffer."
+  (when checker (tlaplus-checker-get checker))
   (unless models (user-error "No TLA+ models to run"))
   (let ((buffer (get-buffer-create tlaplus-tlc-buffer-name)))
     (when-let* ((proc (get-buffer-process buffer)))
@@ -460,7 +396,7 @@ non-nil (the default) the buffer is displayed.  Return the buffer."
                    (delete-process proc)
                    (tlaplus--cleanup-process proc))
           (user-error "TLA+ run in progress"))))
-    (setq tlaplus--last-run (cons models title))
+    (setq tlaplus--last-run (list models :title title :checker checker))
     (with-current-buffer buffer
       (let ((inhibit-read-only t)) (erase-buffer))
       (tlaplus-tlc-mode)
@@ -469,6 +405,7 @@ non-nil (the default) the buffer is displayed.  Return the buffer."
             tlaplus--total (length models)
             tlaplus--title title
             tlaplus--current nil
+            tlaplus--checker checker
             tlaplus--finish-callback callback)
       (tlaplus--insert (format "%s started at %s\n" (or title "TLA+ run")
                                (format-time-string "%F %T"))))
@@ -480,24 +417,29 @@ non-nil (the default) the buffer is displayed.  Return the buffer."
   "Re-run the last TLA+ models."
   (interactive)
   (unless tlaplus--last-run (user-error "Nothing has been run yet"))
-  (tlaplus-tlc-run (car tlaplus--last-run) :title (cdr tlaplus--last-run)))
+  (apply #'tlaplus-tlc-run tlaplus--last-run))
 
 ;;;; SANY and the REPL
 
 ;;;###autoload
 (defun tlaplus-sany-check (&optional file)
-  "Parse FILE (default: the current buffer's file) with SANY via `compile'."
+  "Parse FILE (default: the current buffer's file) via `compile'.
+The parser is the one `tlaplus-parser' selects, SANY by default."
   (interactive)
   (let ((file (or file buffer-file-name (user-error "Buffer is not visiting a file"))))
     (when (and (called-interactively-p 'any) (buffer-modified-p)
                (equal file buffer-file-name))
       (save-buffer))
     (let* ((default-directory (file-name-directory (expand-file-name file)))
-           (process-environment (tlaplus-process-environment default-directory))
+           (parser (tlaplus-parser-get))
+           (invocation (tlaplus-parser-invocation
+                        parser (file-name-nondirectory file) default-directory))
+           (process-environment (cdr invocation))
            (compilation-buffer-name-function (lambda (_) "*tlaplus-sany*")))
       (compilation-start
-       (combine-and-quote-strings
-        (tlaplus-tool-command 'sany (file-name-nondirectory file)))
+       (concat (combine-and-quote-strings (car invocation))
+               ;; Keep only the report when it is on standard error.
+               (if (eq (tlaplus-parser-stream parser) 'stderr) " 2>&1 >/dev/null" ""))
        #'tlaplus-tlc-mode))))
 
 ;;;###autoload

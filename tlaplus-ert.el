@@ -34,14 +34,18 @@
 (require 'tlaplus-tlc)
 (require 'tlaplus-project)
 
-(defun tlaplus-ert-check (model &optional expect message)
-  "Check MODEL with TLC and fail the current ERT test if unexpected.
+(defun tlaplus-ert-check (model &optional expect message checker)
+  "Check MODEL and fail the current ERT test if the result is unexpected.
 EXPECT is the expected status (`pass' by default, `fail' or `error').
-MESSAGE, when non-nil, is a regexp the result message must match."
+MESSAGE, when non-nil, is a regexp the result message must match.
+CHECKER names the checker for a MODEL naming none (default:
+`tlaplus-checker').  The test is skipped when the checker's tool is
+not available."
   (unless (tlaplus-model-command model)
-    (unless (tlaplus-tool-available-p 'tlc)
-      (ert-skip "TLC is not available")))
-  (let ((result (tlaplus-tlc-run-sync model))
+    (let ((tool (tlaplus-checker-tool (tlaplus-model-checker-object model checker))))
+      (unless (tlaplus-tool-available-p tool)
+        (ert-skip (format "%s is not available" tool)))))
+  (let ((result (tlaplus-tlc-run-sync model checker))
         (expect (or expect 'pass)))
     (unless (eq (tlaplus-result-status result) expect)
       (ert-fail (list (format "Model %s: expected %s, got %s"
@@ -90,9 +94,10 @@ PROPS is a plist using the keys of `tlaplus-models' plists (:spec,
                   (replace-regexp-in-string "[^A-Za-z0-9_/#.-]" "_"
                                             (tlaplus-model-display-name model)))))
 
-(defun tlaplus-ert-define-suite (&optional root)
+(defun tlaplus-ert-define-suite (&optional root checker)
   "Define an ERT test for each model of the project suite at ROOT.
-Return the list of test names."
+CHECKER names the checker for models naming none.  Return the list of
+test names."
   (mapcar (lambda (model)
             (let ((sym (tlaplus-ert--test-symbol model)))
               (ert-set-test sym (make-ert-test
@@ -100,15 +105,17 @@ Return the list of test names."
                                  :documentation (format "Check TLA+ model %s."
                                                         (tlaplus-model-display-name model))
                                  :tags '(tlaplus tlaplus-suite)
-                                 :body (lambda () (tlaplus-ert-check model))))
+                                 :body (lambda ()
+                                         (tlaplus-ert-check model nil nil checker))))
               sym))
           (tlaplus-project-models root)))
 
 ;;;###autoload
-(defun tlaplus-ert-run-suite ()
-  "Run every model of the project's TLA+ suite with ERT."
-  (interactive)
-  (let ((tests (or (tlaplus-ert-define-suite)
+(defun tlaplus-ert-run-suite (&optional checker)
+  "Run every model of the project's TLA+ suite with ERT.
+With a prefix argument, read the CHECKER to use."
+  (interactive (list (and current-prefix-arg (tlaplus-read-checker))))
+  (let ((tests (or (tlaplus-ert-define-suite nil checker)
                    (user-error "No TLA+ models found"))))
     (ert `(member ,@tests))))
 

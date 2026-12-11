@@ -45,8 +45,11 @@ arbitrary files, e.g. -dump) are never considered safe."
   (or (stringp entry)
       (and (plistp entry)
            (cl-loop for (k v) on entry by #'cddr
-                    always (and (memq k '(:name :spec :config))
-                                (stringp v))))))
+                    always (pcase k
+                             ((or :name :spec :config) (stringp v))
+                             ;; Only checkers the user has registered.
+                             (:checker (tlaplus--registered-checker-p v))
+                             (_ nil))))))
 
 (defun tlaplus--model-entries-safe-p (value)
   "Return non-nil if VALUE is a safe list of model entries."
@@ -124,6 +127,7 @@ NAME defaults to FILE relative to ROOT, without its extension."
      :spec spec
      :config (and config (expand-file-name config root))
      :arguments (plist-get plist :args)
+     :checker (plist-get plist :checker)
      :command (plist-get plist :command)
      :directory (and (plist-get plist :command)
                      (expand-file-name (or (plist-get plist :directory) ".") root)))))
@@ -173,7 +177,8 @@ the variable `temporary-file-directory' under a stable name, so re-runs work."
                                         assertion)
                           :spec (tlaplus-model-spec model)
                           :config tmp
-                          :arguments (tlaplus-model-arguments model))))
+                          :arguments (tlaplus-model-arguments model)
+                          :checker (tlaplus-model-checker model))))
 
 (defun tlaplus--resolve-entry (entry root base &optional by-name)
   "Resolve model ENTRY into a `tlaplus-model', or nil.
@@ -271,25 +276,46 @@ of the spec being edited, and finally the whole project suite."
                             (string-match-p "\\.\\(tla\\|cfg\\)\\'" buffer-file-name)))))
 
 ;;;###autoload
-(defun tlaplus-test-dwim ()
+(defun tlaplus-read-checker (&optional prompt)
+  "Read the name of a registered model checker with PROMPT."
+  (intern (completing-read (format-prompt (or prompt "Model checker")
+                                          tlaplus-checker)
+                           (mapcar #'symbol-name (tlaplus-checker-names))
+                           nil t nil 'tlaplus-checker-history
+                           (symbol-name tlaplus-checker))))
+
+(defun tlaplus--checker-arg (arg)
+  "Return the checker chosen with prefix ARG, or nil for the default."
+  (and arg (tlaplus-read-checker)))
+
+(defun tlaplus--checker-title (title checker)
+  "Return TITLE, mentioning CHECKER when one was chosen."
+  (if checker (format "%s [%s]" title checker) title))
+
+;;;###autoload
+(defun tlaplus-test-dwim (&optional checker)
   "Check the TLA+ models relevant to the current buffer.
 Runs the models wired to the buffer (`tlaplus-associated-models' or
 `tlaplus-model:' annotations), else the model or spec being edited,
-else the whole project suite."
-  (interactive)
+else the whole project suite.  With a prefix argument, read the
+CHECKER to use instead of `tlaplus-checker'."
+  (interactive (list (tlaplus--checker-arg current-prefix-arg)))
   (tlaplus--save-specs)
   (pcase-let ((`(,models . ,title) (tlaplus-models-for-buffer)))
     (unless models (user-error "No TLA+ models found in %s" (tlaplus-project-root)))
-    (tlaplus-tlc-run models :title title)))
+    (tlaplus-tlc-run models :title (tlaplus--checker-title title checker)
+                     :checker checker)))
 
 ;;;###autoload
-(defun tlaplus-run-suite ()
-  "Check every model of the project's TLA+ suite."
-  (interactive)
+(defun tlaplus-run-suite (&optional checker)
+  "Check every model of the project's TLA+ suite.
+With a prefix argument, read the CHECKER to use."
+  (interactive (list (tlaplus--checker-arg current-prefix-arg)))
   (tlaplus--save-specs)
   (let ((models (tlaplus-project-models)))
     (unless models (user-error "No TLA+ models found in %s" (tlaplus-project-root)))
-    (tlaplus-tlc-run models :title "TLA+ suite")))
+    (tlaplus-tlc-run models :title (tlaplus--checker-title "TLA+ suite" checker)
+                     :checker checker)))
 
 (defun tlaplus--read-model (prompt models)
   "Read one of MODELS with PROMPT."
@@ -298,14 +324,19 @@ else the whole project suite."
     (cdr (assoc choice table))))
 
 ;;;###autoload
-(defun tlaplus-run-model (model)
-  "Check MODEL, read from the project suite."
+(defun tlaplus-run-model (model &optional checker)
+  "Check MODEL, read from the project suite.
+With a prefix argument, read the CHECKER to use."
   (interactive
    (list (tlaplus--read-model "Run TLA+ model: "
                               (or (tlaplus-project-models)
-                                  (user-error "No TLA+ models found")))))
+                                  (user-error "No TLA+ models found")))
+         (tlaplus--checker-arg current-prefix-arg)))
   (tlaplus--save-specs)
-  (tlaplus-tlc-run (list model) :title (tlaplus-model-display-name model)))
+  (tlaplus-tlc-run (list model)
+                   :title (tlaplus--checker-title (tlaplus-model-display-name model)
+                                                  checker)
+                   :checker checker))
 
 (defun tlaplus--assertion-candidates (model)
   "Return assertion names for MODEL: its cfg's, then the spec's operators."
@@ -318,12 +349,12 @@ else the whole project suite."
     (delete-dups (append declared defs))))
 
 ;;;###autoload
-(defun tlaplus-check-assertion (model assertion)
+(defun tlaplus-check-assertion (model assertion &optional checker)
   "Check only ASSERTION (an invariant or property) of MODEL.
 Interactively, MODEL is chosen among the models for the current
 buffer and ASSERTION among the invariants and properties of its
 configuration or any operator of its spec.  Other assertions of the
-model are not checked."
+model are not checked.  With a prefix argument, read the CHECKER."
   (interactive
    (let* ((models (or (car (tlaplus-models-for-buffer))
                       (user-error "No TLA+ models found")))
@@ -334,10 +365,14 @@ model are not checked."
      (list model
            (completing-read (format-prompt "Check assertion" default)
                             (tlaplus--assertion-candidates model)
-                            nil nil nil 'tlaplus-assertion-history default))))
+                            nil nil nil 'tlaplus-assertion-history default)
+           (tlaplus--checker-arg current-prefix-arg))))
   (tlaplus--save-specs)
   (let ((m (tlaplus--assertion-model model assertion)))
-    (tlaplus-tlc-run (list m) :title (tlaplus-model-display-name m))))
+    (tlaplus-tlc-run (list m)
+                     :title (tlaplus--checker-title (tlaplus-model-display-name m)
+                                                    checker)
+                     :checker checker)))
 
 ;;;###autoload
 (defun tlaplus-rerun ()

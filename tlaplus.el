@@ -54,6 +54,7 @@
 ;; autoloaded on first use so `ert' is not pulled into every session).
 
 (require 'tlaplus-core)
+(require 'tlaplus-backend)
 (require 'tlaplus-mode)
 (require 'tlaplus-cfg-mode)
 (require 'tlaplus-flymake)

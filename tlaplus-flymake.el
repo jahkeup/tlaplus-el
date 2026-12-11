@@ -25,6 +25,7 @@
 ;;; Code:
 
 (require 'tlaplus-core)
+(require 'tlaplus-backend)
 (require 'flymake)
 
 (declare-function tlaplus-module-name "tlaplus-mode")
@@ -183,22 +184,38 @@ LINE, COL, END-LINE and END-COL are 1-based and inclusive."
                     result))))))
       (nreverse result))))
 
+(defun tlaplus-flymake--drain (buffer)
+  "Wait briefly for the pipe feeding BUFFER, if any, to deliver its output.
+A separate stderr pipe can still hold data when the process sentinel runs."
+  (when-let* ((pipe (and buffer (get-buffer-process buffer))))
+    (let ((deadline (+ (float-time) 2)))
+      (while (and (process-live-p pipe) (< (float-time) deadline))
+        (accept-process-output pipe 0.05)))))
+
 (defun tlaplus-flymake (report-fn &rest _args)
-  "Flymake backend checking TLA+ buffers with SANY, reporting to REPORT-FN."
+  "Flymake backend checking TLA+ buffers, reporting to REPORT-FN.
+The parser is the one `tlaplus-parser' selects, SANY by default."
   (when (process-live-p tlaplus-flymake--process)
     (kill-process tlaplus-flymake--process))
   (let* ((source (current-buffer))
          (module (or (tlaplus-module-name) "Spec"))
          (origin (and buffer-file-name (file-name-directory buffer-file-name)))
          (file-name (concat module ".tla"))
+         (parser (tlaplus-parser-get))
          ;; Resolve the tools from the buffer's own directory, before
-         ;; switching to the temporary one.
-         (command (condition-case err (tlaplus-tool-command 'sany file-name)
-                    (tlaplus-tool-missing
-                     (error "SANY is not available (%s); see `tlaplus-tool-programs'"
-                            (error-message-string err)))))
-         (process-environment
-          (tlaplus-process-environment origin (and origin (list origin))))
+         ;; switching to the temporary one.  The buffer's directory is a
+         ;; module directory, so sibling modules resolve.
+         (invocation
+          (condition-case err
+              (tlaplus-parser-invocation parser file-name origin
+                                         (and origin (list origin)))
+            (tlaplus-tool-missing
+             (error "TLA+ parser %s is not available (%s); see `tlaplus-parser'"
+                    (tlaplus-parser-name parser) (error-message-string err)))))
+         (command (car invocation))
+         (process-environment (cdr invocation))
+         (report-stream (and (eq (tlaplus-parser-stream parser) 'stderr)
+                             (generate-new-buffer " *tlaplus-flymake-stderr*")))
          ;; Next to the file's host, so remote buffers are checked remotely.
          (tmpdir (make-nearby-temp-file "tlaplus-flymake-" t))
          (default-directory (file-name-as-directory tmpdir)))
@@ -215,6 +232,7 @@ LINE, COL, END-LINE and END-COL are 1-based and inclusive."
                  :connection-type 'pipe
                  :file-handler t
                  :buffer (generate-new-buffer " *tlaplus-flymake*")
+                 :stderr report-stream
                  :command command
                  :sentinel
                  (lambda (proc _event)
@@ -223,16 +241,21 @@ LINE, COL, END-LINE and END-COL are 1-based and inclusive."
                          (when (and (buffer-live-p source)
                                     (eq proc (buffer-local-value
                                               'tlaplus-flymake--process source)))
-                           (let ((output (with-current-buffer (process-buffer proc)
+                           (tlaplus-flymake--drain report-stream)
+                           (let ((output (with-current-buffer
+                                             (or report-stream (process-buffer proc))
                                            (buffer-string))))
                              (funcall report-fn
                                       (tlaplus-flymake--diagnostics
                                        source (tlaplus-flymake-parse output module)
                                        module))))
                        (kill-buffer (process-buffer proc))
+                       (when (buffer-live-p report-stream)
+                         (kill-buffer report-stream))
                        (delete-directory tmpdir t)))))))
       (error
        (ignore-errors (delete-directory tmpdir t))
+       (when (buffer-live-p report-stream) (kill-buffer report-stream))
        (signal (car err) (cdr err))))))
 
 ;;;###autoload
