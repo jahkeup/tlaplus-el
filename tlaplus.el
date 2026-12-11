@@ -49,11 +49,19 @@
 
 ;;; Code:
 
+;; Everything is autoloaded, so requiring this file is optional; doing
+;; so loads the whole package eagerly (except the ERT bridge, which is
+;; autoloaded on first use so `ert' is not pulled into every session).
+
 (require 'tlaplus-core)
+(require 'tlaplus-mode)
+(require 'tlaplus-cfg-mode)
+(require 'tlaplus-flymake)
+(require 'tlaplus-tlc)
+(require 'tlaplus-pcal)
+(require 'tlaplus-project)
+(require 'tlaplus-ts-mode)
 
 (provide 'tlaplus)
-
-;; Loading this file explicitly, e.g. (require 'tlaplus) in an init file,
-;; loads the whole package.  Autoloads cover the lazy route.
 
 ;;; tlaplus.el ends here
