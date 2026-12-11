@@ -224,13 +224,16 @@ matters."
   "Check MODEL synchronously and return a `tlaplus-result'.
 The output is available as the result's message and in the buffer
 \" *tlaplus-output*\"."
-  (let* ((default-directory (tlaplus-model-default-directory model))
+  (let* ((dir (tlaplus-model-default-directory model))
+         (default-directory dir)
          (meta (tlaplus--metadir-for model))
          (cmd (tlaplus-model-command-line model (car meta)))
-         (process-environment (tlaplus-process-environment default-directory))
+         (process-environment (tlaplus-process-environment dir))
          (buf (get-buffer-create " *tlaplus-output*")))
     (unwind-protect
         (with-current-buffer buf
+          ;; `process-file' runs in the output buffer's own directory.
+          (setq default-directory dir)
           (erase-buffer)
           (let ((code (apply #'process-file (car cmd) nil t nil (cdr cmd))))
             (tlaplus--make-result model (buffer-string) code)))

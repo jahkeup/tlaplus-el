@@ -79,6 +79,7 @@ The buffer is saved first and reverted afterwards, keeping point."
          (start (window-start))
          code output)
     (with-current-buffer out
+      (setq default-directory (file-name-directory file))
       (erase-buffer)
       (setq code (apply #'process-file (car cmd) nil t nil (cdr cmd)))
       (setq output (buffer-string)))
