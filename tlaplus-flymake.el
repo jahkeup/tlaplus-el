@@ -185,44 +185,55 @@ LINE, COL, END-LINE and END-COL are 1-based and inclusive."
 
 (defun tlaplus-flymake (report-fn &rest _args)
   "Flymake backend checking TLA+ buffers with SANY, reporting to REPORT-FN."
-  (unless (tlaplus-tool-available-p 'sany)
-    (error "SANY is not available; see `tlaplus-tool-programs'"))
   (when (process-live-p tlaplus-flymake--process)
     (kill-process tlaplus-flymake--process))
   (let* ((source (current-buffer))
          (module (or (tlaplus-module-name) "Spec"))
          (origin (and buffer-file-name (file-name-directory buffer-file-name)))
-         (tmpdir (make-temp-file "tlaplus-flymake-" t))
-         (file (expand-file-name (concat module ".tla") tmpdir))
-         (default-directory tmpdir)
+         (file-name (concat module ".tla"))
+         ;; Resolve the tools from the buffer's own directory, before
+         ;; switching to the temporary one.
+         (command (condition-case err (tlaplus-tool-command 'sany file-name)
+                    (tlaplus-tool-missing
+                     (error "SANY is not available (%s); see `tlaplus-tool-programs'"
+                            (error-message-string err)))))
          (process-environment
-          (tlaplus-process-environment origin (and origin (list origin)))))
-    (save-restriction
-      (widen)
-      (let ((coding-system-for-write 'utf-8-unix))
-        (write-region nil nil file nil 'silent)))
-    (setq tlaplus-flymake--process
-          (make-process
-           :name "tlaplus-flymake"
-           :noquery t
-           :connection-type 'pipe
-           :buffer (generate-new-buffer " *tlaplus-flymake*")
-           :command (tlaplus-tool-command 'sany (file-name-nondirectory file))
-           :sentinel
-           (lambda (proc _event)
-             (when (memq (process-status proc) '(exit signal))
-               (unwind-protect
-                   (when (and (buffer-live-p source)
-                              (eq proc (buffer-local-value
-                                        'tlaplus-flymake--process source)))
-                     (let ((output (with-current-buffer (process-buffer proc)
-                                     (buffer-string))))
-                       (funcall report-fn
-                                (tlaplus-flymake--diagnostics
-                                 source (tlaplus-flymake-parse output module)
-                                 module))))
-                 (kill-buffer (process-buffer proc))
-                 (delete-directory tmpdir t))))))))
+          (tlaplus-process-environment origin (and origin (list origin))))
+         ;; Next to the file's host, so remote buffers are checked remotely.
+         (tmpdir (make-nearby-temp-file "tlaplus-flymake-" t))
+         (default-directory (file-name-as-directory tmpdir)))
+    (condition-case err
+        (progn
+          (save-restriction
+            (widen)
+            (let ((coding-system-for-write 'utf-8-unix))
+              (write-region nil nil (expand-file-name file-name tmpdir) nil 'silent)))
+          (setq tlaplus-flymake--process
+                (make-process
+                 :name "tlaplus-flymake"
+                 :noquery t
+                 :connection-type 'pipe
+                 :file-handler t
+                 :buffer (generate-new-buffer " *tlaplus-flymake*")
+                 :command command
+                 :sentinel
+                 (lambda (proc _event)
+                   (when (memq (process-status proc) '(exit signal))
+                     (unwind-protect
+                         (when (and (buffer-live-p source)
+                                    (eq proc (buffer-local-value
+                                              'tlaplus-flymake--process source)))
+                           (let ((output (with-current-buffer (process-buffer proc)
+                                           (buffer-string))))
+                             (funcall report-fn
+                                      (tlaplus-flymake--diagnostics
+                                       source (tlaplus-flymake-parse output module)
+                                       module))))
+                       (kill-buffer (process-buffer proc))
+                       (delete-directory tmpdir t)))))))
+      (error
+       (ignore-errors (delete-directory tmpdir t))
+       (signal (car err) (cdr err))))))
 
 ;;;###autoload
 (defun tlaplus-flymake-setup ()

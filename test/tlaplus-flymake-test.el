@@ -74,6 +74,35 @@
       (should (equal (flymake-diagnostic-text (nth 1 local))
                      "In module Sem: boom")))))
 
+(ert-deftest tlaplus-flymake-test-missing-tools-leave-nothing-behind ()
+  (let ((before (directory-files temporary-file-directory nil "\\`tlaplus-flymake-"))
+        (tlaplus-tools-jar nil) (tlaplus-use-nix nil) (exec-path nil))
+    (with-temp-buffer
+      (insert "---- MODULE M ----\n====\n")
+      (tlaplus-mode)
+      (should-error (tlaplus-flymake #'ignore)))
+    (should (equal (directory-files temporary-file-directory nil "\\`tlaplus-flymake-")
+                   before))))
+
+(ert-deftest tlaplus-flymake-test-relative-jar ()
+  ;; The jar is resolved before switching to the temporary directory.
+  (tlaplus-test-with-temp-dir dir
+    (write-region "" nil (expand-file-name "tools.jar" dir))
+    (let* ((project-find-functions (list (lambda (_) (cons 'transient dir))))
+           (tlaplus-tools-jar "tools.jar")
+           (tlaplus-java-program "true")
+           (file (expand-file-name "M.tla" dir))
+           (reported :none))
+      (write-region "---- MODULE M ----\n====\n" nil file)
+      (let ((buf (find-file-noselect file)))
+        (unwind-protect
+            (with-current-buffer buf
+              (tlaplus-flymake (lambda (d &rest _) (setq reported d)))
+              (with-timeout (10 (error "No report"))
+                (while (eq reported :none) (accept-process-output nil 0.05)))
+              (should (null reported)))
+          (kill-buffer buf))))))
+
 (ert-deftest tlaplus-flymake-test-real-sany ()
   (skip-unless (tlaplus-test-tools-available-p))
   (tlaplus-test-with-temp-dir dir
