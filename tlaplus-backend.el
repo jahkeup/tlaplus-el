@@ -198,6 +198,27 @@ Java TLC of TLA+ 1.8) or `tla-rs'."
   "Return the names of the registered checkers."
   (mapcar #'car tlaplus-checkers))
 
+(defun tlaplus--option-names (args)
+  "Return the option names (\"-workers\") appearing in ARGS."
+  (seq-filter (lambda (a) (string-prefix-p "-" a)) args))
+
+(defun tlaplus-merge-arguments (defaults overrides)
+  "Return DEFAULTS followed by OVERRIDES, dropping defaults OVERRIDES replace.
+An option of DEFAULTS (with its value, when the next element is not an
+option) is dropped when OVERRIDES give the same option, so it appears
+once.  TLC lets the last occurrence win; some implementations reject
+repeated options."
+  (let ((replaced (tlaplus--option-names overrides))
+        (kept nil))
+    (while defaults
+      (let ((arg (pop defaults)))
+        (if (member arg replaced)
+            ;; Skip its value too.
+            (when (and defaults (not (string-prefix-p "-" (car defaults))))
+              (pop defaults))
+          (push arg kept))))
+    (append (nreverse kept) overrides)))
+
 (defun tlaplus-checker-invocation (checker spec &rest keys)
   "Return (COMMAND . ENVIRONMENT) for CHECKER checking SPEC.
 KEYS are :config, :arguments (extra arguments), :metadir and
@@ -211,8 +232,7 @@ complete process environment to use."
          (defaults (and (tlaplus-checker-arguments checker)
                         (symbol-value (tlaplus-checker-arguments checker)))))
     (cons (apply #'tlaplus-tool-command (tlaplus-checker-tool checker)
-                 (append defaults
-                         (plist-get keys :arguments)
+                 (append (tlaplus-merge-arguments defaults (plist-get keys :arguments))
                          (and metadir (list "-metadir" (file-local-name metadir)))
                          (and config (list "-config" config))
                          (plist-get lib :args)
@@ -271,12 +291,19 @@ A name registered with `tlaplus-define-parser'."
   :type '(symbol :tag "Parser")
   :safe #'tlaplus--registered-parser-p)
 
-(cl-defun tlaplus-define-parser (name &key tool (arguments #'list)
+(defun tlaplus-parser-default-arguments (file library-args)
+  "Return LIBRARY-ARGS followed by FILE, the arguments of a SANY-like parser."
+  (append library-args (list file)))
+
+(cl-defun tlaplus-define-parser (name &key tool
+                                      (arguments #'tlaplus-parser-default-arguments)
                                       (library #'tlaplus-library-java-property)
                                       (stream 'stdout) documentation)
   "Register the parser NAME (a symbol) and return NAME.
 TOOL is its key in `tlaplus-tool-programs'.  ARGUMENTS is called with
-the file to check and returns the arguments.  LIBRARY is as for
+the file to check and the arguments LIBRARY produced, and returns the
+complete arguments (see `tlaplus-parser-default-arguments').  LIBRARY is
+as for
 `tlaplus-define-checker'.  STREAM is `stdout' when the report is on
 standard output (merged with standard error) or `stderr' when only
 standard error holds it.  DOCUMENTATION describes it."
@@ -300,8 +327,7 @@ to DIRECTORY's project."
   (let ((lib (funcall (tlaplus-parser-library parser)
                       (append extra-dirs (tlaplus--library-directories directory)))))
     (cons (apply #'tlaplus-tool-command (tlaplus-parser-tool parser)
-                 (append (plist-get lib :args)
-                         (funcall (tlaplus-parser-arguments parser) file)))
+                 (funcall (tlaplus-parser-arguments parser) file (plist-get lib :args)))
           (append (plist-get lib :env) process-environment))))
 
 (tlaplus-define-parser
@@ -313,7 +339,9 @@ to DIRECTORY's project."
  'tla-rs
  :tool 'tla-rs
  ;; Its SANY-compatible report goes to stderr; stdout has the XML tree.
- :arguments (lambda (file) (list "tla2sany.xml.XMLExporter" file))
+ ;; The tool is chosen by the first argument, so -I must follow it.
+ :arguments (lambda (file library-args)
+              (append '("tla2sany.xml.XMLExporter") library-args (list file)))
  :library (tlaplus-library-flag "-I")
  :stream 'stderr
  :documentation "tla-rs's SANY emulation (through its XML exporter).")

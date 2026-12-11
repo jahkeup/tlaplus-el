@@ -96,6 +96,33 @@ PROGRAMS is a list of (NAME SCRIPT) where SCRIPT is a shell script body."
                          '("nix" "--extra-experimental-features" "nix-command flakes"
                            "shell" ".#tla-rs" "--command" "tla-rs" "S.tla"))))))))
 
+(ert-deftest tlaplus-backend-test-merge-arguments ()
+  (should (equal (tlaplus-merge-arguments '("-workers" "auto" "-noGenerateSpecTE")
+                                          '("-workers" "1"))
+                 '("-noGenerateSpecTE" "-workers" "1")))
+  (should (equal (tlaplus-merge-arguments '("-deadlock" "-workers" "auto")
+                                          '("-deadlock"))
+                 '("-workers" "auto" "-deadlock")))
+  (should (equal (tlaplus-merge-arguments '("-workers" "auto") nil)
+                 '("-workers" "auto"))))
+
+(ert-deftest tlaplus-backend-test-model-arguments-replace-defaults ()
+  (tlaplus-backend-test-with-programs dir '(("tla-rs" "exit 0"))
+    (let ((tlaplus-tla-rs-arguments '("-workers" "auto")))
+      (should (equal (car (tlaplus-checker-invocation
+                           (tlaplus-checker-get 'tla-rs) "S.tla"
+                           :arguments '("-workers" "1") :directory dir))
+                     '("tla-rs" "-workers" "1" "S.tla"))))))
+
+(ert-deftest tlaplus-backend-test-tla-rs-parser-arguments ()
+  ;; tla-rs picks the tool from its first argument.
+  (tlaplus-backend-test-with-programs dir '(("tla-rs" "exit 0"))
+    (let ((tlaplus-library-path (list (expand-file-name "mods" dir))))
+      (should (equal (car (tlaplus-parser-invocation
+                           (tlaplus-parser-get 'tla-rs) "M.tla" dir))
+                     (list "tla-rs" "tla2sany.xml.XMLExporter"
+                           "-I" (expand-file-name "mods" dir) "M.tla"))))))
+
 ;;;; A stand-in checker and parser exercise the whole pipeline
 
 (defconst tlaplus-backend-test--fake-checker-script
