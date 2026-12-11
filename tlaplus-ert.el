@@ -1,0 +1,116 @@
+;;; tlaplus-ert.el --- Check TLA+ models from ERT  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Jacob Vallejo
+
+;; Author: Jacob Vallejo <jake@jahkeup.com>
+;; URL: https://github.com/jahkeup/tlaplus-el
+
+;; This file is not part of GNU Emacs.
+
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;;; Commentary:
+
+;; Bridge TLA+ model checking into ERT, Emacs' built-in test framework:
+;;
+;;   (tlaplus-ert-deftest counter-is-bounded
+;;     :spec "specs/Counter.tla" :config "specs/Counter.cfg")
+;;
+;;   (tlaplus-ert-deftest broken-model-is-caught
+;;     :config "specs/Broken.cfg" :expect fail
+;;     :message "Invariant Small is violated")
+;;
+;; Relative paths are resolved against the file defining the test.
+;; Tests are skipped when TLC is unavailable.
+;;
+;; `tlaplus-ert-run-suite' defines one test per model of the current
+;; project's suite (see `tlaplus-project-models') and runs them with
+;; `ert', so the suite can be driven like any other ERT selection.
+
+;;; Code:
+
+(require 'ert)
+(require 'tlaplus-core)
+(require 'tlaplus-tlc)
+(require 'tlaplus-project)
+
+(defun tlaplus-ert-check (model &optional expect message)
+  "Check MODEL with TLC and fail the current ERT test if unexpected.
+EXPECT is the expected status (`pass' by default, `fail' or `error').
+MESSAGE, when non-nil, is a regexp the result message must match."
+  (unless (tlaplus-model-command model)
+    (unless (tlaplus-tool-available-p 'tlc)
+      (ert-skip "TLC is not available")))
+  (let ((result (tlaplus-tlc-run-sync model))
+        (expect (or expect 'pass)))
+    (unless (eq (tlaplus-result-status result) expect)
+      (ert-fail (list (format "Model %s: expected %s, got %s"
+                              (tlaplus-model-display-name model) expect
+                              (tlaplus-result-status result))
+                      :message (tlaplus-result-message result)
+                      :exit-code (tlaplus-result-exit-code result))))
+    (when (and message
+               (not (string-match-p message (or (tlaplus-result-message result) ""))))
+      (ert-fail (list (format "Model %s: message does not match %S"
+                              (tlaplus-model-display-name model) message)
+                      :message (tlaplus-result-message result))))
+    result))
+
+;;;###autoload
+(defmacro tlaplus-ert-deftest (name &rest props)
+  "Define an ERT test NAME checking a TLA+ model.
+PROPS is a plist using the keys of `tlaplus-models' plists (:spec,
+:config, :args, :command, :directory) plus:
+
+  :expect   expected status, `pass' (default), `fail' or `error'
+  :message  regexp the result message must match
+  :tags     ERT tags (the tag `tlaplus' is always added)
+  :root     directory relative paths are resolved against (default:
+            the directory of the file containing the definition)"
+  (declare (indent 1) (debug (&define name [&rest keywordp form])))
+  (let* ((file (macroexp-file-name))
+         (root (or (plist-get props :root)
+                   (and file (file-name-directory file))))
+         (expect (plist-get props :expect))
+         (message (plist-get props :message))
+         (tags (plist-get props :tags))
+         (entry (cl-loop for (k v) on props by #'cddr
+                         unless (memq k '(:expect :message :tags :root))
+                         append (list k v))))
+    `(ert-deftest ,name ()
+       ,(format "Check the TLA+ model %S." entry)
+       :tags '(tlaplus ,@tags)
+       (tlaplus-ert-check
+        (tlaplus--model-from-plist ',entry (or ,root default-directory))
+        ',expect ,message))))
+
+(defun tlaplus-ert--test-symbol (model)
+  "Return the ERT test name for suite MODEL."
+  (intern (concat "tlaplus-suite/"
+                  (replace-regexp-in-string "[^A-Za-z0-9_/#.-]" "_"
+                                            (tlaplus-model-display-name model)))))
+
+(defun tlaplus-ert-define-suite (&optional root)
+  "Define an ERT test for each model of the project suite at ROOT.
+Return the list of test names."
+  (mapcar (lambda (model)
+            (let ((sym (tlaplus-ert--test-symbol model)))
+              (ert-set-test sym (make-ert-test
+                                 :name sym
+                                 :documentation (format "Check TLA+ model %s."
+                                                        (tlaplus-model-display-name model))
+                                 :tags '(tlaplus tlaplus-suite)
+                                 :body (lambda () (tlaplus-ert-check model))))
+              sym))
+          (tlaplus-project-models root)))
+
+;;;###autoload
+(defun tlaplus-ert-run-suite ()
+  "Run every model of the project's TLA+ suite with ERT."
+  (interactive)
+  (let ((tests (or (tlaplus-ert-define-suite)
+                   (user-error "No TLA+ models found"))))
+    (ert `(member ,@tests))))
+
+(provide 'tlaplus-ert)
+;;; tlaplus-ert.el ends here
