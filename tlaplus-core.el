@@ -50,14 +50,19 @@ the class path, which takes precedence over installed programs."
     (sany  "tlasany" "tla2sany.SANY")
     (pcal  "pcal"    "pcal.trans")
     (tex   "tlatex"  "tla2tex.TLA")
-    (repl  "tlarepl" "tlc2.REPL"))
+    (repl  "tlarepl" "tlc2.REPL")
+    ;; Alternative implementations (see `tlaplus-checkers').
+    (tla-rs "tla-rs" nil))
   "TLA+ tools as (TOOL PROGRAM JAVA-CLASS).
 PROGRAM is the executable searched for on the variable `exec-path'; the defaults
 match the wrappers installed by the nixpkgs `tlaplus18' package.
-JAVA-CLASS is the entry point used with `tlaplus-tools-jar'."
+JAVA-CLASS is the entry point used with `tlaplus-tools-jar'; it is nil
+for tools that are not part of tla2tools.jar, which are only run as
+PROGRAM or through `tlaplus-nix-tool-installables'."
   :type '(repeat (list (symbol :tag "Tool")
                        (string :tag "Program")
-                       (string :tag "Java class"))))
+                       (choice (const :tag "Not in tla2tools.jar" nil)
+                               (string :tag "Java class")))))
 
 (defcustom tlaplus-use-nix 'auto
   "Whether to run the TLA+ tools through `nix shell'.
@@ -82,6 +87,13 @@ That runs code from the installable, so Emacs asks before accepting a
 file-local value."
   :type 'string)
 
+(defcustom tlaplus-nix-tool-installables nil
+  "Flake installables for tools that are not part of tla2tools.jar.
+An alist of (TOOL . INSTALLABLE), used like `tlaplus-nix-installable'
+for the tools of `tlaplus-tool-programs' without a Java class, e.g.
+\='((tla-rs . \"github:jahkeup/tlaplus-el#tla-rs\"))."
+  :type '(alist :key-type symbol :value-type string))
+
 (defcustom tlaplus-library-path nil
   "Extra directories searched for TLA+ modules (the TLA-Library path).
 Useful for the CommunityModules or a project-wide module directory.
@@ -96,11 +108,17 @@ Relative entries are resolved against the project root."
   (or (alist-get tool tlaplus-tool-programs)
       (error "Unknown TLA+ tool: %S" tool)))
 
-(defun tlaplus--nix-command (program)
-  "Return the command prefix running PROGRAM via `nix shell'."
+(defun tlaplus--nix-command (program installable)
+  "Return the command prefix running PROGRAM from INSTALLABLE via `nix shell'."
   (list tlaplus-nix-program
         "--extra-experimental-features" "nix-command flakes"
-        "shell" tlaplus-nix-installable "--command" program))
+        "shell" installable "--command" program))
+
+(defun tlaplus--nix-installable (tool class)
+  "Return the installable providing TOOL, whose Java class is CLASS."
+  (if class
+      tlaplus-nix-installable
+    (alist-get tool tlaplus-nix-tool-installables)))
 
 (defun tlaplus--tools-jar ()
   "Return `tlaplus-tools-jar' as an absolute name on the current host.
@@ -116,10 +134,11 @@ A relative name is resolved against the project root; on a remote
   "Return the command line (a list) running TLA+ TOOL with ARGS.
 TOOL is a key of `tlaplus-tool-programs', such as `tlc' or `sany'.
 Signal `tlaplus-tool-missing' when it cannot be located."
-  (pcase-let ((`(,program ,class) (tlaplus--tool-spec tool)))
+  (pcase-let* ((`(,program ,class) (tlaplus--tool-spec tool))
+               (installable (tlaplus--nix-installable tool class)))
     (append
      (cond
-      ((and tlaplus-tools-jar (not (eq tlaplus-use-nix t)))
+      ((and class tlaplus-tools-jar (not (eq tlaplus-use-nix t)))
        (let ((jar (tlaplus--tools-jar)))
          (unless (file-readable-p jar)
            (signal 'tlaplus-tool-missing (list jar)))
@@ -127,10 +146,12 @@ Signal `tlaplus-tool-missing' when it cannot be located."
            "-cp" ,(file-local-name jar) ,class)))
       ((and (not (eq tlaplus-use-nix t)) (executable-find program t))
        (list program))
-      ((and tlaplus-use-nix (executable-find tlaplus-nix-program))
-       (tlaplus--nix-command program))
+      ((and tlaplus-use-nix installable (executable-find tlaplus-nix-program))
+       (tlaplus--nix-command program installable))
       (t (signal 'tlaplus-tool-missing
-                 (list program "set `tlaplus-tools-jar' or install the tools"))))
+                 (list program (if class
+                                   "set `tlaplus-tools-jar' or install the tools"
+                                 "install it or see `tlaplus-nix-tool-installables'")))))
      args)))
 
 (defun tlaplus-tool-available-p (tool)
@@ -153,22 +174,27 @@ Falls back to DIRECTORY (default: `default-directory')."
     (mapcar (lambda (d) (directory-file-name (expand-file-name d root)))
             tlaplus-library-path)))
 
+(defun tlaplus-java-library-environment (dirs)
+  "Return environment entries passing module DIRS to the Java TLA+ tools.
+The TLA-Library property is set through JAVA_TOOL_OPTIONS, so it applies
+to wrapper scripts, plain jars and Nix alike.  Return nil without DIRS."
+  (when dirs
+    (let ((prop (concat "-DTLA-Library="
+                        (mapconcat #'file-local-name dirs path-separator)))
+          (old (getenv "JAVA_TOOL_OPTIONS")))
+      (list (concat "JAVA_TOOL_OPTIONS="
+                    (if (and old (not (string-empty-p old)))
+                        (concat old " " prop)
+                      prop))))))
+
 (defun tlaplus-process-environment (&optional directory extra-dirs)
-  "Return `process-environment' adjusted for running the TLA+ tools.
-The TLA-Library Java property is set to `tlaplus-library-path' (relative
-to DIRECTORY's project) plus EXTRA-DIRS, through JAVA_TOOL_OPTIONS so it
-applies to wrapper scripts, plain jars and Nix alike."
-  (let ((dirs (append extra-dirs (tlaplus--library-directories directory))))
-    (if (null dirs)
-        process-environment
-      (let* ((prop (concat "-DTLA-Library="
-                           (mapconcat #'file-local-name dirs path-separator)))
-             (old (getenv "JAVA_TOOL_OPTIONS")))
-        (cons (concat "JAVA_TOOL_OPTIONS="
-                      (if (and old (not (string-empty-p old)))
-                          (concat old " " prop)
-                        prop))
-              process-environment)))))
+  "Return `process-environment' adjusted for running the Java TLA+ tools.
+The module directories are EXTRA-DIRS plus `tlaplus-library-path'
+\(relative to DIRECTORY's project); see
+`tlaplus-java-library-environment'."
+  (append (tlaplus-java-library-environment
+           (append extra-dirs (tlaplus--library-directories directory)))
+          process-environment))
 
 (provide 'tlaplus-core)
 ;;; tlaplus-core.el ends here
