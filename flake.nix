@@ -72,6 +72,15 @@
             };
           };
 
+          # Built like MELPA does (package-build with our recipe), which
+          # checks the recipe's file selection, -pkg.el and autoloads.
+          tlaplus-melpa = pkgs.emacs.pkgs.melpaBuild {
+            pname = "tlaplus";
+            inherit version;
+            src = ./.;
+            recipe = ./recipes/tlaplus;
+          };
+
           # Run a make target hermetically against a toolchain.
           mkCheck =
             name: tc: target:
@@ -120,6 +129,7 @@
             pkgs
             tlaplus
             tlaplus-el
+            tlaplus-melpa
             toolchains
             mkCheck
             mkApp
@@ -131,6 +141,7 @@
       packages = forAllSystems (s: {
         default = s.tlaplus-el;
         tlaplus-el = s.tlaplus-el;
+        melpa = s.tlaplus-melpa;
         # Re-exported so projects can point `tlaplus-nix-installable' at
         # this flake, e.g. "github:jahkeup/tlaplus-el#tlaplus".
         tlaplus = s.tlaplus;
@@ -142,6 +153,7 @@
         compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile";
         lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint";
         build = s.tlaplus-el;
+        melpa = s.tlaplus-melpa;
       });
 
       apps = forAllSystems (s: {
