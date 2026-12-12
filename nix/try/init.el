@@ -35,10 +35,20 @@
 (when (treesit-ready-p 'tlaplus t)
   (add-to-list 'major-mode-remap-alist '(tlaplus-mode . tlaplus-ts-mode)))
 
+(defun tlaplus-try--confirm-p (lang _body)
+  "Return non-nil to confirm evaluating a LANG block.
+The tour's own blocks run without asking; anything else still asks."
+  (let ((demo (and (getenv "TLAPLUS_TRY_DIR")
+                   (expand-file-name "demo" (getenv "TLAPLUS_TRY_DIR")))))
+    (not (and demo buffer-file-name
+              (file-in-directory-p buffer-file-name demo)
+              (member lang '("tlaplus" "tla" "tlaplus-cfg" "emacs-lisp"))))))
+
 (with-eval-after-load 'org
   (org-babel-do-load-languages 'org-babel-load-languages
                                '((emacs-lisp . t) (tlaplus . t)))
-  (setq org-src-fontify-natively t))
+  (setq org-src-fontify-natively t
+        org-confirm-babel-evaluate #'tlaplus-try--confirm-p))
 
 ;; Wired-up implementation code in the demo is Go; open it in a mode.
 (add-to-list 'auto-mode-alist '("\\.go\\'" . prog-mode))

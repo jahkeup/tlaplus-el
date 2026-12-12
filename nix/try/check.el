@@ -39,10 +39,39 @@
       (kill-buffer)))
   (try-check "nothing written beside edited files"
              (equal (directory-files (expand-file-name "specs" demo) nil "\\`[^.]")
-                    '("Broken.cfg" "Counter.cfg" "Counter.tla" "Transfer.cfg"
-                      "Transfer.tla")))
+                    '("Counter.cfg" "Counter.tla" "Transfer.cfg" "Transfer.tla")))
   (with-current-buffer (find-file-noselect (expand-file-name "src/counter.go" demo))
     (try-check "implementation code is wired up" (bound-and-true-p tlaplus-dev-mode)))
+  ;; Every model shipped with the tour passes, so the first suite run is green.
+  (let* ((default-directory demo)
+         (results (mapcar (lambda (m) (tlaplus-tlc-run-sync m))
+                          (tlaplus-discover-models demo))))
+    (try-check (format "the example models pass (%d)" (length results))
+               (and results
+                    (cl-every (lambda (r) (eq (tlaplus-result-status r) 'pass)) results))))
+  ;; The tour: each block gives the outcome its text promises.
+  (with-current-buffer (find-file-noselect (expand-file-name "README.org" demo))
+    (try-check "the tour is indented under its headings" (bound-and-true-p org-indent-mode))
+    (try-check "tour blocks run without confirmation prompts"
+               (not (funcall org-confirm-babel-evaluate "tlaplus" "")))
+    (pcase-dolist (`(,name ,expect)
+                   '(("doctor" "\\`TLA\\+ doctor: OK")
+                     ("counter" "\\`PASS Counter: 4 distinct states\\'")
+                     ("knob" "\\`PASS Counter: 11 distinct states\\'")
+                     ("bounded" "\\`PASS Counter#Bounded: 4 distinct states\\'")
+                     ("symbolic" "\\`PASS Counter: no error up to length 5 (bounded)\\'")
+                     ("inductive" "\\`PASS[^\n]*\nPASS[^\n]*\nPASS[^\n]*\\'")
+                     ("typeset" "\\`\\\\begin{tlatex}")
+                     ("violation" "\\`State 1: <Initial predicate>\n[^\0]*x = 2\\'")
+                     ("fixed" "\\`PASS Counter#Small: 2 distinct states\\'")))
+      (org-babel-goto-named-src-block name)
+      (let ((result (org-babel-execute-src-block)))
+        (try-check (format "tour step %s: %S" name result)
+                   (and (stringp result) (string-match-p expect result)))))
+    (org-babel-goto-named-src-block "table")
+    (let ((table (org-babel-execute-src-block)))
+      (try-check "tour step table" (equal (nth 2 table) '("Counter" "pass" 6 ""))))
+    (set-buffer-modified-p nil))
   (let ((findings (tlaplus-doctor-run)))
     (princ (tlaplus-doctor-format findings))
     (try-check "the doctor finds no failures"

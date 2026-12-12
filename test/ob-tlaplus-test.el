@@ -90,6 +90,21 @@ EXTRA is appended to the document."
                      ("M" "fail" 7 "Invariant I is violated."))))
     (should-error (tlaplus-ob--report r "" 'nope) :type 'user-error)))
 
+(ert-deftest ob-tlaplus-test-vars-set-constants ()
+  (let* ((sections (with-temp-buffer
+                     (insert "CONSTANTS\n  Max = 3\n  Procs = {p1}\nSPECIFICATION Spec\n")
+                     (tlaplus-cfg--prepare-buffer)
+                     (tlaplus-cfg-sections)))
+         (text (tlaplus-cfg-render
+                (tlaplus-ob--apply-vars sections '((:var . (Max . 10))
+                                                   (:var . (Procs . "{p1, p2}")))))))
+    (should-not (string-match-p "Max = 3" text))
+    (should (string-match-p "^SPECIFICATION Spec$" text))
+    (should (string-match-p "Max = 10" text))
+    (should (string-match-p "Procs = {p1, p2}" text))
+    ;; Without :var the model is unchanged.
+    (should (eq (tlaplus-ob--apply-vars sections nil) sections))))
+
 (ert-deftest ob-tlaplus-test-latex-style-inlining ()
   (tlaplus-test-with-temp-dir dir
     (let ((tlaplus-tex-style-file (expand-file-name "tlatex.sty" dir)))
@@ -136,6 +151,16 @@ CHECK_DEADLOCK FALSE
                    "PASS Counter: 2 distinct states"))
     (should (string-match-p "\\`State 1: <Initial predicate>\nx = 0"
                             (ob-tlaplus-test--execute ":report trace")))))
+
+(ert-deftest ob-tlaplus-test-var-knob ()
+  (skip-unless (tlaplus-test-tools-available-p))
+  (ob-tlaplus-test-with-org
+      "\n#+begin_src tlaplus :cfg model :invariant TypeOK :var Max=6 :noweb yes
+<<counter>>
+#+end_src
+"
+    (should (equal (ob-tlaplus-test--execute ":var Max=6")
+                   "PASS Counter#TypeOK: 7 distinct states"))))
 
 (ert-deftest ob-tlaplus-test-cache ()
   (skip-unless (tlaplus-test-tools-available-p))

@@ -26,8 +26,9 @@
 ;; Checking takes the model from :cfg, which names a tlaplus-cfg block
 ;; or a .cfg file (default: MODULE.cfg next to the Org file), and
 ;; accepts :invariant (check only that invariant or property), :checker,
-;; :args, :length (the bound of bounded checkers such as Apalache) and
-;; :report (summary, table, trace or output).  tlaplus-cfg
+;; :args, :length (the bound of bounded checkers such as Apalache),
+;; :var NAME=VALUE (set the model's constant NAME; strings are TLA+
+;; expressions) and :report (summary, table, trace or output).  tlaplus-cfg
 ;; blocks can be evaluated too, given the spec with :spec.
 ;;
 ;;   #+name: counter-model
@@ -139,6 +140,53 @@ WHAT describes REF in errors."
              (with-temp-buffer (insert-file-contents file) (buffer-string))))
       (user-error "No %s block or file named %s" what ref)))
 
+(defun tlaplus-ob--tla-value (value)
+  "Return VALUE, a Babel variable, as a TLA+ expression.
+Numbers are written as numbers; strings are taken as TLA+ expressions,
+so :var Procs=\"{p1, p2}\" assigns a set."
+  (if (numberp value) (number-to-string value) (format "%s" value)))
+
+(defun tlaplus-ob--apply-vars (sections params)
+  "Return the configuration SECTIONS with the :var of PARAMS as constants.
+Each variable replaces the constant of that name (Name = value or
+Name <- Op) wherever the model assigns it, or adds the assignment."
+  (let ((vars (org-babel--get-vars params)))
+    (if (null vars)
+        sections
+      (let ((sections
+             (delq nil
+                   (mapcar
+                    (lambda (s)
+                      (if (not (eq (car s) 'constants))
+                          s
+                        (let ((body (nth 2 s)))
+                          (dolist (v vars)
+                            (setq body (replace-regexp-in-string
+                                        (concat "\\_<" (regexp-quote (symbol-name (car v)))
+                                                "\\_>[ \t]*\\(?:=\\|<-\\)[^\n]*")
+                                        "" body t t)))
+                          (setq body (string-trim body))
+                          (and (not (string-empty-p body))
+                               (list (car s) (nth 1 s) body)))))
+                    sections))))
+        (append sections
+                (list (list 'constants "CONSTANTS"
+                            (mapconcat (lambda (v)
+                                         (format "%s = %s" (car v)
+                                                 (tlaplus-ob--tla-value (cdr v))))
+                                       vars "\n"))))))))
+
+(defun tlaplus-ob--model-sections (params module &optional cfg-text)
+  "Return the parsed model for MODULE from PARAMS (or CFG-TEXT), with :var."
+  ;; Resolve :cfg here, in the Org buffer, where named blocks live.
+  (let ((text (or cfg-text (tlaplus-ob--cfg-text params module))))
+    (tlaplus-ob--apply-vars
+     (with-temp-buffer
+       (insert text)
+       (tlaplus-cfg--prepare-buffer)
+       (tlaplus-cfg-sections))
+     params)))
+
 (defun tlaplus-ob--cfg-text (params module)
   "Return the TLC configuration for MODULE from PARAMS."
   (if-let* ((ref (tlaplus-ob--param params :cfg)))
@@ -220,11 +268,7 @@ CFG-TEXT is the configuration, by default from :cfg."
     (let* ((module (file-name-base spec))
            (cfg (concat (file-name-sans-extension spec) ".cfg"))
            ;; Resolved here, in the Org buffer, where named blocks live.
-           (cfg-text (or cfg-text (tlaplus-ob--cfg-text params module)))
-           (sections (with-temp-buffer
-                       (insert cfg-text)
-                       (tlaplus-cfg--prepare-buffer)
-                       (tlaplus-cfg-sections)))
+           (sections (tlaplus-ob--model-sections params module cfg-text))
            (invariant (tlaplus-ob--param params :invariant))
            (sections (if invariant
                          (tlaplus-cfg-with-assertion
@@ -266,7 +310,9 @@ summary line per check."
     (tlaplus-ob--with-module spec body params
       (let* ((module (file-name-base spec))
              (cfg (concat (file-name-sans-extension spec) ".cfg")))
-        (write-region (tlaplus-ob--cfg-text params module) nil cfg nil 'silent)
+        (write-region (concat (tlaplus-cfg-render (tlaplus-ob--model-sections params module))
+                              "\n")
+                      nil cfg nil 'silent)
         (mapconcat
          (lambda (m) (tlaplus-ob--result-line (tlaplus-tlc-run-sync m)))
          (tlaplus-inductive-models

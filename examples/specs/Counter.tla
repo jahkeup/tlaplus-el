@@ -22,7 +22,7 @@ Spec == Init /\ [][Next]_x
 \* Holds in every reachable state.
 Bounded == x <= Max
 
-\* Fails once x reaches 2: try C-c C-a on it.
+\* Deliberately too strong: false once x reaches 2 (see the tour, step 7).
 Small == x < 2
 
 \* Inductive, so Apalache can prove Bounded for every Max: C-c C-t v.

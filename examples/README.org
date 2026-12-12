@@ -1,46 +1,48 @@
 #+title: tlaplus.el: a tour
-#+startup: showall
+#+startup: showall indent
 
-This session is disposable: it was started by =nix run .#try=, and
-everything (these files, history, caches, TLC's states) is deleted when
-you quit.  No backups, auto-saves or lock files are written.
+Everything here is live.  Put point in a code block and press =C-c C-c=;
+the answer appears under it.  Every check in steps 1 to 6 passes.  Bugs
+only show up in step 7, on purpose, so a FAIL before then would mean
+something is wrong with the session (step 1 checks for that).
 
-* Check the installation
-=M-x tlaplus-doctor= (or =C-c C-t d= in a spec) probes every tool this
-session provides: TLC, SANY, PlusCal, Apalache and TLATeX.
+This Emacs is disposable: these files, history, caches and TLC's working
+files are deleted when you quit, and nothing is written beside the files
+you open (no backups, auto-saves or lock files).
 
-* Specs and models
-- [[file:specs/Counter.tla]]: =C-c C-c= checks its model ([[file:specs/Counter.cfg]]);
-  =C-c C-a= checks one invariant (try =Small=); =C-c C-o= jumps to the model.
-- Flymake shows SANY's errors and, because the spec has =@type:=
-  annotations, Apalache's type errors.  Break something and watch.
-- =C-u C-c C-c= picks another checker: =apalache= checks symbolically,
-  bounded by =tlaplus-apalache-length=.
-- =C-c C-t v= proves =IndInv= inductive with Apalache: it then holds for
-  every =Max=, not just the model's.
-- [[file:specs/Transfer.tla]]: =C-c C-p= translates the PlusCal algorithm;
-  =C-c C-c= then finds the overdraft.
-- =C-c C-e= typesets a spec as a PDF with TLATeX.
+* Getting started
+** 1. Is everything installed?
 
-* Implementation code
-[[file:src/counter.go]] carries a =tlaplus-model:= annotation, so
-=tlaplus-dev-mode= is on: =C-c + t= checks the invariant it is wired to,
-=C-c + s= runs the whole suite (every model under this directory).
+=C-c C-c= here probes TLC, SANY, PlusCal, Apalache and TLATeX by running
+each on a tiny spec (about 10 seconds).  =M-x tlaplus-doctor= shows the
+full report.
 
-* Literate specs
-Evaluate a block with =C-c C-c=.  Results are cached (=:cache yes=), so
-exports reuse them.
+#+name: doctor
+#+begin_src emacs-lisp
+(car (split-string (tlaplus-doctor-format (tlaplus-doctor-run)) "\n"))
+#+end_src
+
+Expect: =TLA+ doctor: OK=.
+
+** 2. A first check
+
+A spec says what a system may do; a model gives its constants values and
+names what to check.  This model checks the counter with =Max = 3= and
+asks TLC to confirm =TypeOK= (x is always a number from 0 to Max):
 
 #+name: model
 #+begin_src tlaplus-cfg
 CONSTANT Max = 3
 SPECIFICATION Spec
-INVARIANTS TypeOK Small
+INVARIANT TypeOK
 CHECK_DEADLOCK FALSE
 #+end_src
 
+The spec: x starts at 0 and goes up by one until it reaches Max.  The
+=@type:= comments are for Apalache (step 5); TLC ignores them.
+
 #+name: counter
-#+begin_src tlaplus :cfg model :cache yes
+#+begin_src tlaplus :cfg model
 ---- MODULE Counter ----
 EXTENDS Naturals
 CONSTANT
@@ -53,32 +55,116 @@ Init == x = 0
 Next == x < Max /\ x' = x + 1
 Spec == Init /\ [][Next]_x
 TypeOK == x \in 0..Max
+Bounded == x <= Max
 Small == x < 2
 IndInv == TypeOK
 ====
 #+end_src
 
-Only one invariant, as a table:
+Expect: =PASS Counter: 4 distinct states=.  TLC visited every state the
+counter can reach (x = 0, 1, 2, 3) and =TypeOK= held in each.
 
-#+begin_src tlaplus :cfg model :invariant TypeOK :noweb yes :report table
+* Exploring
+** 3. Turn the knob
+
+=:var= sets a constant of the model without editing it.  Change the
+number and press =C-c C-c= again: the number of states follows, and the
+invariant keeps holding.  (=<<counter>>= reuses the spec above.)
+
+#+name: knob
+#+begin_src tlaplus :cfg model :var Max=10 :noweb yes
 <<counter>>
 #+end_src
 
-Symbolically, with Apalache, up to 5 steps:
+Expect: =PASS Counter: 11 distinct states=.  Try =Max=1000=.
 
+The same, as a table:
+
+#+name: table
+#+begin_src tlaplus :cfg model :var Max=5 :report table :noweb yes
+<<counter>>
+#+end_src
+
+** 4. Ask the spec a question
+
+Any definition can be checked as an invariant.  Does x ever exceed Max?
+
+#+name: bounded
+#+begin_src tlaplus :cfg model :invariant Bounded :noweb yes
+<<counter>>
+#+end_src
+
+Expect: =PASS Counter#Bounded: 4 distinct states=: it never does.
+
+* Going further
+** 5. For every Max at once: Apalache
+
+TLC checks one value of =Max= at a time.  Apalache reasons symbolically.
+First, every behaviour of up to 5 steps, whatever =Max= is:
+
+#+name: symbolic
 #+begin_src tlaplus :cfg model :checker apalache :length 5 :noweb yes
 <<counter>>
 #+end_src
 
-Inductive invariant:
+Expect: =PASS Counter: no error up to length 5 (bounded)=.
 
-#+begin_src tlaplus :cfg model :action inductive :invariant IndInv :noweb yes
+Then a proof: =IndInv= holds initially and every step preserves it, so it
+holds in every reachable state, and it implies =Bounded=.  No bound and no
+particular =Max= are involved:
+
+#+name: inductive
+#+begin_src tlaplus :cfg model :action inductive :invariant IndInv :safety Bounded :noweb yes
 <<counter>>
 #+end_src
 
-Typeset with TLATeX (=C-c C-e= on this file exports to PDF or HTML):
+Expect three PASS lines.
 
+** 6. See it typeset
+
+TLATeX turns TLA+ into mathematics.  =C-c C-e l o= exports this file to
+PDF with the block below typeset.
+
+#+name: typeset
 #+begin_src tlaplus :action typeset :results latex :exports results
 Next == /\ x < Max
         /\ x' = x + 1
 #+end_src
+
+* Finding bugs
+** 7. Now break it, on purpose
+
+=Small= (x < 2) is too strong: the counter reaches 2.  Checking it fails,
+and that FAIL is the right answer.  =:report trace= shows the
+counterexample, the steps that lead to the violation:
+
+#+name: violation
+#+begin_src tlaplus :cfg model :invariant Small :report trace :noweb yes
+<<counter>>
+#+end_src
+
+Expect a trace ending in =x = 2=.  The knob fixes it: with =Max = 1= the
+counter never gets that far.
+
+#+name: fixed
+#+begin_src tlaplus :cfg model :invariant Small :var Max=1 :noweb yes
+<<counter>>
+#+end_src
+
+Expect: =PASS Counter#Small: 2 distinct states=.
+
+* Your own files
+** 8. Specs in files, and the code they describe
+
+- [[file:specs/Counter.tla]]: =C-c C-c= checks its model
+  ([[file:specs/Counter.cfg]], =C-c C-o= to switch) and passes.  =C-c C-a=
+  checks one invariant: try =Bounded= (passes) and =Small= (fails, as in
+  step 7).  Flymake underlines syntax errors (SANY) and type errors
+  (Apalache) as you type: break something and watch.
+- [[file:specs/Transfer.tla]]: a PlusCal algorithm, translated already;
+  =C-c C-c= passes.  Then change =1..alice= to =1..20= in the algorithm,
+  retranslate with =C-c C-p= and check again: the overdraft is found.
+- [[file:src/counter.go]] is implementation code wired to its spec by a
+  =tlaplus-model:= comment: =C-c + t= checks that model, =C-c + s= the
+  whole suite (every model here, all passing).
+- =C-c C-e= in a spec typesets it as a PDF.
