@@ -316,14 +316,34 @@ end algorithm; *)
                    '((".cfg"))))))
 
 (ert-deftest tlaplus-mode-test-prettify ()
-  (tlaplus-test-with-buffer #'tlaplus-mode "A == x <=> y \\* x <= y\n"
-    (prettify-symbols-mode 1)
-    (font-lock-ensure)
-    (goto-char (point-min))
-    (search-forward "<=>")
-    (should (get-text-property (match-beginning 0) 'composition))
-    (search-forward "<=")
-    (should-not (get-text-property (match-beginning 0) 'composition))))
+  ;; Emacs 31 drops symbols the frame cannot display, which depends on the
+  ;; terminal's coding system in batch runs (e.g. Linux CI without a
+  ;; locale); assume a frame that displays them.
+  (cl-letf (((symbol-function 'char-displayable-on-frame-p) (lambda (&rest _) t)))
+    (tlaplus-test-with-buffer #'tlaplus-mode "A == x <=> y \\* x <= y\n"
+      (prettify-symbols-mode 1)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (search-forward "<=>")
+      (should (get-text-property (match-beginning 0) 'composition))
+      (search-forward "<=")
+      (should-not (get-text-property (match-beginning 0) 'composition)))))
+
+(ert-deftest tlaplus-mode-test-prettify-predicate ()
+  ;; Which symbols compose, independent of fonts and frames.
+  (tlaplus-test-with-buffer #'tlaplus-mode "A == x <=> y /\\ z \\* x <= y\n"
+    (cl-flet ((composes (text)
+                (goto-char (point-min))
+                (search-forward text)
+                (tlaplus--prettify-compose-p (match-beginning 0) (match-end 0) text)))
+      (should (composes "<=>"))
+      (should (composes "/\\"))
+      ;; Not a "<=" inside "<=>", and nothing in comments.
+      (goto-char (point-min))
+      (search-forward "<=>")
+      (should-not (tlaplus--prettify-compose-p (match-beginning 0) (+ 2 (match-beginning 0))
+                                               "<="))
+      (should-not (composes "<= y")))))
 
 (provide 'tlaplus-mode-test)
 ;;; tlaplus-mode-test.el ends here
