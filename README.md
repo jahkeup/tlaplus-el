@@ -10,6 +10,31 @@ It builds on Emacs' own facilities (`prog-mode`, `syntax-propertize`,
 `completion-at-point`, `prettify-symbols-mode`, tree-sitter, ERT) instead of
 replacing them. Requires Emacs 30.1 or newer.
 
+## Try it
+
+```sh
+nix run github:jahkeup/tlaplus-el#try          # or, from a checkout: nix run .#try
+nix run .#try -- -nw                           # in the terminal
+nix run .#try -- path/to/Spec.tla              # your own files instead of the tour
+```
+
+This starts a disposable Emacs with the package and everything it can use:
+TLC/SANY/PlusCal (TLA+ 1.8), Apalache, TLATeX with TeX Live, AUCTeX and the
+tree-sitter grammar. Flymake (SANY and Apalache types), tree-sitter
+highlighting, `tlaplus-dev-mode` and Org Babel are enabled. Your own Emacs
+configuration is neither read nor touched.
+
+It opens a writable copy of [examples/](examples), a guided tour
+(`README.org`) with specs, models, a PlusCal algorithm, implementation code
+wired to its model, and live Babel blocks.
+
+Nothing is left on disk. The session's configuration, history, caches,
+`TMPDIR` (so TLC's and Apalache's run directories), the tools' XDG and TeX
+caches, and the tour's copy all live in one directory that is removed on
+exit. Backups, auto-saves and lock files are off, so files you open get
+none beside them. `TLAPLUS_TRY_KEEP=1` keeps the directory for inspection.
+`nix profile install .#try` installs the same thing as `tlaplus-emacs`.
+
 ## Features
 
 | | |

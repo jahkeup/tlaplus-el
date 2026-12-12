@@ -284,6 +284,25 @@ ERT, or as a Babel result.
   location, so SANY remains the parser and Apalache runs as a second
   Flymake backend, only in annotated buffers.
 
+### The disposable session (`nix run .#try`)
+
+- `packages.try` is `tlaplus-emacs`, a wrapper around an Emacs carrying the
+  MELPA build (`packages.melpa`), AUCTeX and the grammar, with `tlaplus18`,
+  Apalache and TeX Live on PATH. The configuration is in
+  `nix/try/{early-init,init}.el` and the tour in `examples/`. Neither is
+  part of the MELPA package.
+- Isolation: `--init-directory` (Emacs 29+) points `user-emacs-directory` at
+  the session directory, which also holds `TMPDIR`, `XDG_*_HOME`,
+  `TEXMFVAR` and the tour's writable copy. A trap removes it on exit.
+  dvisvgm writes `~/.cache/dvisvgm` unless `XDG_CACHE_HOME` is set: tools
+  have their own caches, so redirect them. The init turns off backups,
+  auto-saves, the auto-save list and lockfiles.
+- `checks.try` runs the session headlessly under an empty `HOME`. Batch
+  mode skips init files, so `nix/try/check.el` loads the session's init
+  first. It edits and saves a demo file, runs the doctor, then asserts
+  `HOME` is still empty and no session directory remains. Test for
+  leftovers with an explicit existence check, not a bare `ls` glob.
+
 ### Doctor
 
 - The probes are the package's *runtime* contract: what each integration
@@ -308,6 +327,7 @@ scripts/nix-run                          # make check: compile (warnings are err
 NIX_SHELL=emacs30 scripts/nix-run        # the same on Emacs 30, the floor
 NIX_SHELL=tla-rs scripts/nix-run make conformance   # implementations against TLA+ 1.8
 make doctor                              # (in a Nix shell) the installed tools, probed as users would
+nix run .#try                            # the disposable, provisioned Emacs users evaluate with
 nix flake check -L                       # everything, sandboxed, plus the MELPA-style build
 ```
 
