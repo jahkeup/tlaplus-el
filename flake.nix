@@ -172,6 +172,53 @@
             recipe = ./recipes/tlaplus;
           };
 
+          # A disposable, provisioned Emacs for evaluating the package: the
+          # MELPA build, AUCTeX and the grammar, with the stable runtimes on
+          # PATH. Its configuration, state, TMPDIR and a writable copy of the
+          # examples live in one directory removed on exit (TLAPLUS_TRY_KEEP=1
+          # keeps it), and it writes no backups, auto-saves or lock files.
+          try-emacs = pkgs.emacs.pkgs.withPackages (epkgs: [
+            tlaplus-melpa
+            epkgs.auctex
+            (epkgs.treesit-grammars.with-grammars (g: [ g.tree-sitter-tlaplus ]))
+          ]);
+          try = pkgs.writeShellApplication {
+            name = "tlaplus-emacs";
+            runtimeInputs = [
+              try-emacs
+              tlaplus
+              apalache
+              texlive
+              pkgs.coreutils
+            ];
+            text = ''
+              state=$(mktemp -d "''${TMPDIR:-/tmp}/tlaplus-emacs.XXXXXX")
+              cleanup() {
+                if [ -n "''${TLAPLUS_TRY_KEEP:-}" ]; then
+                  echo "tlaplus-emacs: kept $state" >&2
+                else
+                  rm -rf "$state"
+                fi
+              }
+              trap cleanup EXIT
+              mkdir -p "$state/init" "$state/tmp"
+              cp ${./nix/try/early-init.el} "$state/init/early-init.el"
+              cp ${./nix/try/init.el} "$state/init/init.el"
+              cp -R ${./examples} "$state/demo"
+              chmod -R u+w "$state/demo"
+              export TMPDIR="$state/tmp"
+              # Tools' caches and state (dvisvgm, TeX, fontconfig, ...) too.
+              export XDG_CACHE_HOME="$state/xdg/cache" XDG_CONFIG_HOME="$state/xdg/config"
+              export XDG_DATA_HOME="$state/xdg/data" XDG_STATE_HOME="$state/xdg/state"
+              export TEXMFVAR="$state/texmf-var"
+              export TLAPLUS_TRY_DIR="$state"
+              if [ $# -eq 0 ]; then
+                set -- "$state/demo/README.org"
+              fi
+              emacs --init-directory="$state/init" "$@"
+            '';
+          };
+
           # Run a make target hermetically against a toolchain, optionally
           # with extra packages and environment.
           mkCheck =
@@ -230,6 +277,7 @@
             apalache
             tlaplus-el
             tlaplus-melpa
+            try
             toolchains
             mkCheck
             mkApp
@@ -242,6 +290,8 @@
         default = s.tlaplus-el;
         tlaplus-el = s.tlaplus-el;
         melpa = s.tlaplus-melpa;
+        # `tlaplus-emacs`: the disposable, provisioned Emacs (see apps.try).
+        try = s.try;
         # Re-exported so projects can point `tlaplus-nix-installable' at
         # this flake, e.g. "github:jahkeup/tlaplus-el#tlaplus".
         tlaplus = s.tlaplus;
@@ -260,6 +310,22 @@
         };
         compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile" { };
         lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint" { };
+        # The disposable session: works, and leaves HOME and TMPDIR clean.
+        try = s.pkgs.runCommand "tlaplus-el-try" { } ''
+          export HOME=$TMPDIR/home
+          mkdir -p "$HOME"
+          ${s.try}/bin/tlaplus-emacs --batch -l ${./nix/try/check.el}
+          if [ -n "$(ls -A "$HOME")" ]; then
+            echo "FAIL HOME was written to:"; ls -AR "$HOME"; exit 1
+          fi
+          for left in "$TMPDIR"/tlaplus-emacs.*; do
+            if [ -e "$left" ]; then
+              echo "FAIL session directory left behind:"; find "$left" | head -20; exit 1
+            fi
+          done
+          echo "ok   HOME and TMPDIR left clean"
+          touch $out
+        '';
         # The whole installed stack, probed as users would with M-x tlaplus-doctor.
         doctor = s.mkCheck "doctor" s.toolchains.emacs31 "doctor" { };
         # Every implementation against TLA+ 1.8, failing if one is missing.
@@ -281,6 +347,11 @@
         test = s.mkApp "test" s.toolchains.emacs31 "test";
         test-emacs30 = s.mkApp "test-emacs30" s.toolchains.emacs30 "test";
         lint = s.mkApp "lint" s.toolchains.emacs31 "lint";
+        # nix run .#try [-- -nw | -- FILE...]: a disposable, provisioned Emacs.
+        try = {
+          type = "app";
+          program = "${s.try}/bin/tlaplus-emacs";
+        };
         conformance = s.mkApp "conformance" s.toolchains.emacs31 "conformance";
         doctor = s.mkApp "doctor" s.toolchains.emacs31 "doctor";
       });

@@ -1,0 +1,84 @@
+#+title: tlaplus.el: a tour
+#+startup: showall
+
+This session is disposable: it was started by =nix run .#try=, and
+everything (these files, history, caches, TLC's states) is deleted when
+you quit.  No backups, auto-saves or lock files are written.
+
+* Check the installation
+=M-x tlaplus-doctor= (or =C-c C-t d= in a spec) probes every tool this
+session provides: TLC, SANY, PlusCal, Apalache and TLATeX.
+
+* Specs and models
+- [[file:specs/Counter.tla]]: =C-c C-c= checks its model ([[file:specs/Counter.cfg]]);
+  =C-c C-a= checks one invariant (try =Small=); =C-c C-o= jumps to the model.
+- Flymake shows SANY's errors and, because the spec has =@type:=
+  annotations, Apalache's type errors.  Break something and watch.
+- =C-u C-c C-c= picks another checker: =apalache= checks symbolically,
+  bounded by =tlaplus-apalache-length=.
+- =C-c C-t v= proves =IndInv= inductive with Apalache: it then holds for
+  every =Max=, not just the model's.
+- [[file:specs/Transfer.tla]]: =C-c C-p= translates the PlusCal algorithm;
+  =C-c C-c= then finds the overdraft.
+- =C-c C-e= typesets a spec as a PDF with TLATeX.
+
+* Implementation code
+[[file:src/counter.go]] carries a =tlaplus-model:= annotation, so
+=tlaplus-dev-mode= is on: =C-c + t= checks the invariant it is wired to,
+=C-c + s= runs the whole suite (every model under this directory).
+
+* Literate specs
+Evaluate a block with =C-c C-c=.  Results are cached (=:cache yes=), so
+exports reuse them.
+
+#+name: model
+#+begin_src tlaplus-cfg
+CONSTANT Max = 3
+SPECIFICATION Spec
+INVARIANTS TypeOK Small
+CHECK_DEADLOCK FALSE
+#+end_src
+
+#+name: counter
+#+begin_src tlaplus :cfg model :cache yes
+---- MODULE Counter ----
+EXTENDS Naturals
+CONSTANT
+  \* @type: Int;
+  Max
+VARIABLE
+  \* @type: Int;
+  x
+Init == x = 0
+Next == x < Max /\ x' = x + 1
+Spec == Init /\ [][Next]_x
+TypeOK == x \in 0..Max
+Small == x < 2
+IndInv == TypeOK
+====
+#+end_src
+
+Only one invariant, as a table:
+
+#+begin_src tlaplus :cfg model :invariant TypeOK :noweb yes :report table
+<<counter>>
+#+end_src
+
+Symbolically, with Apalache, up to 5 steps:
+
+#+begin_src tlaplus :cfg model :checker apalache :length 5 :noweb yes
+<<counter>>
+#+end_src
+
+Inductive invariant:
+
+#+begin_src tlaplus :cfg model :action inductive :invariant IndInv :noweb yes
+<<counter>>
+#+end_src
+
+Typeset with TLATeX (=C-c C-e= on this file exports to PDF or HTML):
+
+#+begin_src tlaplus :action typeset :results latex :exports results
+Next == /\ x < Max
+        /\ x' = x + 1
+#+end_src
