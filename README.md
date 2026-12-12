@@ -70,13 +70,30 @@ From MELPA:
          (hack-local-variables . tlaplus-dev-mode-maybe)))
 ```
 
-From a checkout:
+From source, with the same recipe MELPA uses
+([recipes/tlaplus](recipes/tlaplus)):
 
 ```elisp
+(tlaplus :fetcher github :repo "jahkeup/tlaplus-el")
+```
+
+In your package manager:
+
+```elisp
+;; straight.el
 (use-package tlaplus
-  :load-path "~/src/tlaplus-el"
-  :commands (tlaplus-mode tlaplus-cfg-mode tlaplus-dev-mode)
-  :mode ("\\.tla\\'" . tlaplus-mode))
+  :straight (tlaplus :type git :host github :repo "jahkeup/tlaplus-el"))
+
+;; Elpaca
+(use-package tlaplus
+  :ensure (tlaplus :host github :repo "jahkeup/tlaplus-el"))
+
+;; quelpa
+(quelpa '(tlaplus :fetcher github :repo "jahkeup/tlaplus-el"))
+
+;; Emacs 30's built-in package-vc
+(use-package tlaplus
+  :vc (:url "https://github.com/jahkeup/tlaplus-el.git"))
 ```
 
 ### The TLA+ tools

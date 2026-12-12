@@ -129,6 +129,34 @@ newer.  A typical configuration:
          (hack-local-variables . tlaplus-dev-mode-maybe)))
 @end lisp
 
+@cindex installing from source
+@cindex recipe
+To install from source, use the same recipe MELPA uses:
+
+@lisp
+(tlaplus :fetcher github :repo "jahkeup/tlaplus-el")
+@end lisp
+
+@noindent
+with your package manager, for example:
+
+@lisp
+;; straight.el
+(use-package tlaplus
+  :straight (tlaplus :type git :host github :repo "jahkeup/tlaplus-el"))
+
+;; Elpaca
+(use-package tlaplus
+  :ensure (tlaplus :host github :repo "jahkeup/tlaplus-el"))
+
+;; quelpa
+(quelpa '(tlaplus :fetcher github :repo "jahkeup/tlaplus-el"))
+
+;; Emacs 30's built-in package-vc
+(use-package tlaplus
+  :vc (:url "https://github.com/jahkeup/tlaplus-el.git"))
+@end lisp
+
 Everything is autoloaded: @file{.tla} files open in
 @code{tlaplus-mode}, TLC models in @code{tlaplus-cfg-mode}, and the
 Org Babel, AUCTeX and ERT integrations load when first used.
