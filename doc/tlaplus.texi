@@ -92,7 +92,7 @@ tlaplus.el treats a spec as part of the code base:
 @itemize
 @item
 Specs, models (TLC @file{.cfg} files) and implementation buffers share
-one set of commands.  Implementation code can be @emph{wired} to the
+one set of commands.  Implementation code can be @dfn{wired} to the
 models of its specification and checked from there, and without
 wiring, the whole project suite runs.  @xref{Projects}.
 @item
@@ -431,7 +431,7 @@ turns on by itself in wired-up buffers.
 @vindex tlaplus-pcal-translator
 @cindex conformance
 Model checking, parsing and PlusCal translation go through pluggable
-@emph{checkers}, @emph{parsers} and @emph{translators}, chosen with
+@dfn{checkers}, @dfn{parsers} and @dfn{translators}, chosen with
 @code{tlaplus-checker}, @code{tlaplus-parser} and
 @code{tlaplus-pcal-translator}.  You can set these per project, or per
 model with @code{:checker}.  The defaults are the TLA+ 1.8 tools.  The
