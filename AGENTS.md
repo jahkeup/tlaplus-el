@@ -49,6 +49,7 @@ Files are layered; each file depends only on those listed above it.
 | `tlaplus-tex.el` | TLATeX: style regeneration, `tlaplus-tex-typeset`/`-render`/`-process-file`/`-buffer`. |
 | `ob-tlaplus.el` | Org Babel: actions check/parse/translate/typeset, header arguments, LaTeX export filter. |
 | `tlaplus-auctex.el` | AUCTeX style hook and "TLATeX" command. |
+| `tlaplus-apalache.el` | Apalache: invocation (subcommands, staging), classifier, counterexample report, Snowcat Flymake backend, `tlaplus-apalache-typecheck`, inductive invariants. Its checkers and settings are registered in `tlaplus-backend.el` (functions autoloaded), so naming `apalache` in .dir-locals works before the file loads. |
 | `tlaplus.el` | Package headers (MELPA reads these) and eager requires of the core files. |
 
 Data flow for a check: a buffer gives a list of `tlaplus-model`s
@@ -238,6 +239,50 @@ ERT, or as a Babel result.
 - `emacs -Q` skips the site files that register grammars, so tests read
   `TLAPLUS_TREESIT_DIR`.
 
+### Apalache
+
+- **Packaging:** the release is one platform-independent jar plus a bash
+  launcher that runs `java` from `PATH`. The flake wraps it with JDK 25
+  (upstream's recommendation) and pins the tarball's hash, which equals
+  the published `sha256sum.txt`. Don't use the cosmos.nix flake. The
+  bundled Z3 works on aarch64-darwin.
+- **Command line:** subcommand first, `--opt=value` options, **options
+  before the spec** (otherwise it prints its usage and exits 1). Checkers
+  that aren't TLC-shaped use `:invocation` (backend), and
+  `tlaplus-merge-arguments` understands `--opt=value`. Apalache always
+  needs `--out-dir`, or it writes `_apalache-out/` into the working
+  directory, hence `:metadir always`.
+- **Exit codes:** 0 pass (bounded), 12 counterexample (invariant *or*
+  deadlock), 120 type error, **255 for parse errors, missing annotations
+  and assignment errors** (the documentation says 150 for parse). Output
+  lines end with padded tags like ` I@16:49:27.857`; strip them
+  (`tlaplus-apalache-clean-output`). Error lines carry ` E@`.
+- **Violations name verification conditions, not invariants:**
+  `state invariant 1 violated` counts conditions, and an invariant that is a
+  conjunction yields several. Map indices through the "verification
+  conditions from the invariant X" / "VCGen produced N" pairs
+  (`tlaplus-apalache--condition-owners`).
+- **Counterexamples** are files (`violationN.tla`, `.itf.json`, ...) named
+  in "Check the trace in:". The checker's `:report` hook reads them before
+  the run directory is deleted.
+- **Modules:** Apalache searches only the spec's directory and its bundled
+  standard library (`TLA_PATH` was dropped; `-DTLA-Library` is ignored).
+  Library modules are staged with symlinks (`tlaplus-apalache--stage`),
+  and so are the siblings of a Flymake copy.
+- **`--init` is ignored when the configuration has `SPECIFICATION`:** the
+  initial predicate comes from the config. The inductive checks write a
+  config with `INIT`/`NEXT`, derived from `Spec == Init /\ [][Next]_v` when
+  needed. Getting this wrong silently checks from `Init` and passes. The
+  tests use a deliberately non-inductive invariant to catch it.
+- **An inductive invariant used as `--init` must assign every variable**
+  (`x \in S` / `x = e`); otherwise "x' is used before it is assigned"
+  (exit 255). The convention is `IndInv == TypeOK /\ ...`.
+- **Type checking:** `[File.tla:L:C-L:C]: message` (1-based, inclusive, like
+  SANY), and "Typing input error: Expected a type annotation for VARIABLE
+  x" without a location (placed on the declaration). Parse errors have no
+  location, so SANY remains the parser and Apalache runs as a second
+  Flymake backend, only in annotated buffers.
+
 ## Verifying changes
 
 ```sh
@@ -296,7 +341,7 @@ contract. As of December 2026 only TLC itself and Apalache are mature.
 | **tla-mc** (ddalton, Rust, MIT) | TLC-style; exit 2 for errors; modules via `-lib` | Possible: the default classifier already treats 2 as error. |
 | fasttlc (danialhasan) | "Drop-in", built on everystate | Licence unclear; wait. |
 | tlaplusplus (zoratu, Rust, GPL-3.0) | Its own command line | Possible with a custom classifier and arguments. |
-| **Apalache** (apalache-mc, Scala/JVM, Apache-2.0; 11 years, 46 contributors) | `parse` (SANY), `typecheck` (Snowcat, `@type:` annotations), `check` (bounded symbolic search with SMT, `--length`, `--inv`, `--init`/`--cinit`, `--config` reads TLC .cfg), `simulate`, `test`; exit 0, 12 counterexample, 75, 120 type error, 150 parse; writes runs to `_apalache-out/` (use `--out-dir`), counterexamples as TLA+ and ITF JSON | **The mature alternative, but a different kind of tool.** A checker backend needs its own argument mapping (`--length`, `--inv`) and classifier (120). Typechecking fits a Flymake parser backend. Counterexample files and the inductive-invariant workflow (two runs, `--length=0` and `--length=1`) would be new commands. Packaged in cosmos.nix, not nixpkgs. |
+| **Apalache** (apalache-mc, Scala/JVM, Apache-2.0; 11 years, 46 contributors) | `typecheck`, `check` (bounded, SMT), `simulate`; see the Apalache section above | **Integrated, mature**, pinned at 0.63.0 and in every toolchain: `apalache`/`apalache-simulate` checkers, Snowcat Flymake backend, inductive invariants, Babel `:length`/`:action inductive`. Not held to the TLC contract (bounded semantics); it has its own tests in `test/tlaplus-apalache-test.el`. |
 | Quint, TLAPS, tla-lean | Other language / proofs / early | Out of scope for checkers. TLAPS could be a "prover" integration later. |
 
 The mechanics of adding one are in CONTRIBUTING.md.

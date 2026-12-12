@@ -83,7 +83,13 @@ only a definition in `tlaplus-backend.el`:
    - `:metadir` says whether it takes `-metadir`;
    - `:classify` replaces the default classifier if its exit codes or
      messages differ (for example tlz's exit 98, "incomplete");
-   - `:error-regexps` adds compilation regexps if its locations aren't TLC's.
+   - `:error-regexps` adds compilation regexps if its locations aren't TLC's;
+   - `:invocation` builds the whole argument list when the command line isn't
+     TLC-shaped (subcommands, `--opt=value`), as Apalache's does;
+   - `:report` reads artifacts the tool writes into the run directory (such
+     as counterexample files) before it is deleted;
+   - `:metadir always` gives it a temporary run directory even when the user
+     turned TLC's off, for tools that would otherwise write beside the spec.
 4. Package it in `flake.nix`, built from pinned source (fixed `hash` and
    `cargoHash` or equivalent), and add a shell and a check that run
    `make conformance` with `TLAPLUS_CONFORMANCE_REQUIRE` naming it.
@@ -95,6 +101,11 @@ only a definition in `tlaplus-backend.el`:
    verdict, exit status, counts and trace (for example the property-naming
    wording of liveness errors), and say why in a comment.
 6. Document it in README.md and in the table in AGENTS.md.
+
+Tools with different semantics (Apalache's bounded, symbolic checking)
+aren't held to the TLC conformance contract. Give them their own tests on
+recorded output (classification, locations) plus real runs that skip
+without the tool, or fail when `TLAPLUS_CONFORMANCE_REQUIRE` names it.
 
 Building and running a third-party implementation runs code we don't
 control. Agents need the user's explicit approval first. Weigh maturity

@@ -24,6 +24,7 @@ replacing them. Requires Emacs 30.1 or newer.
 | Org | `tlaplus`/`tla` and `tlaplus-cfg` blocks: editing, Babel evaluation (check, parse, translate, typeset) with `:cache`, and TLATeX output for LaTeX and HTML export. |
 | TLATeX | Typeset a spec as PDF, TLA+ fragments as LaTeX or SVG/PDF images, and `tla` environments of LaTeX documents, with AUCTeX support. |
 | ERT | `tlaplus-ert-deftest` and `tlaplus-ert-run-suite` run model checks as ERT tests. |
+| Apalache | Bounded symbolic checking of any model, inductive-invariant proofs, and type checking (Flymake, annotations, eldoc). |
 | Tools | The TLA+ tools are found as installed programs (`tlc`, `tlasany`, `pcal`, … as packaged by nixpkgs' `tlaplus18`), from an explicit `tla2tools.jar`, or are fetched on demand with `nix shell`. |
 
 ## Installation
@@ -139,6 +140,38 @@ unexpected pass):
 Liveness violations name the property (`Temporal property P was violated.`),
 as later TLC builds do; the suite accepts either wording.
 
+### Apalache
+
+[Apalache](https://apalache-mc.org) checks TLA+ symbolically with an SMT
+solver instead of enumerating states, and type checks specs annotated with
+`\* @type: ...;` comments. Install `apalache-mc`, or use this flake, which
+packages the release with JDK 25. Then:
+
+* **Type checking as you edit.**
+  `(add-hook 'tlaplus-mode-hook #'tlaplus-apalache-flymake-setup)` adds
+  Apalache's type errors to Flymake next to SANY's. It only runs in buffers
+  with annotations. `C-c C-t y` (`tlaplus-apalache-typecheck`) runs it in a
+  compilation buffer.
+* **Annotations** are highlighted in every TLA+ buffer, and eldoc shows a
+  definition's declared type.
+* **Bounded checking.** `C-u C-c C-c` and pick `apalache` (or set
+  `:checker apalache` on a model, or `tlaplus-checker`). Any model works:
+  Apalache reads TLC configurations. Runs explore up to
+  `tlaplus-apalache-length` steps, which a model's `:args ("--length=20")`
+  or Babel's `:length` overrides. A pass reads "no error up to length N
+  (bounded)". Counterexamples are shown in the run buffer.
+  `apalache-simulate` runs random symbolic runs instead.
+* **Inductive invariants.** `C-c C-t v` (`tlaplus-check-inductive`) proves
+  that an invariant holds initially, is preserved by every step from any
+  state satisfying it, and optionally implies a safety property. This holds
+  for every reachable state, however large the state space, which model
+  checking can't give you. The invariant is used as an initial predicate,
+  so it must constrain every variable (conjoin `TypeOK`). In Org:
+  `:action inductive :invariant IndInv :safety Safe`.
+
+Apalache only finds modules beside the spec, so `tlaplus-library-path`
+modules are staged next to it for each run.
+
 ### Tree-sitter
 
 ```elisp
@@ -178,6 +211,8 @@ In `tlaplus-mode` (`C-c C-t` also holds every command, see below):
 | `p` | `tlaplus-pcal-translate` |
 | `i` | `tlaplus-repl` |
 | `e` | `tlaplus-tex-buffer` |
+| `v` | `tlaplus-check-inductive` (Apalache) |
+| `y` | `tlaplus-apalache-typecheck` |
 
 ### What `tlaplus-test-dwim` runs
 
@@ -247,7 +282,8 @@ the `:action` header argument chooses what `C-c C-c` does:
 
 | `:action` | Result |
 |---|---|
-| `check` (default) | Model checks the block with the model given by `:cfg` (a named `tlaplus-cfg` block or a `.cfg` file; default `MODULE.cfg` beside the Org file). `:invariant NAME` checks only that invariant or property, `:checker` and `:args` as for models, `:report` is `summary`, `table`, `trace` (the counterexample) or `output`. |
+| `check` (default) | Model checks the block with the model given by `:cfg` (a named `tlaplus-cfg` block or a `.cfg` file; default `MODULE.cfg` beside the Org file). `:invariant NAME` checks only that invariant or property, `:checker` and `:args` as for models, `:length N` bounds bounded checkers (Apalache), `:report` is `summary`, `table`, `trace` (the counterexample) or `output`. |
+| `inductive` | With Apalache, checks that `:invariant` is inductive and, with `:safety`, implies that property. |
 | `parse` | The parser's (SANY's) errors, at the block's own line numbers. |
 | `translate` | The module with its PlusCal algorithm translated (use `:wrap src tlaplus`). |
 | `typeset` | TLATeX's LaTeX (with `:results latex`), or an image with `:results file :file spec.svg` (or `.pdf`). `:kind pcal` / `ppcal` typesets a PlusCal algorithm. |
