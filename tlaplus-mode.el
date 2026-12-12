@@ -42,6 +42,7 @@
 (declare-function tlaplus-pcal-translate "tlaplus-pcal")
 (declare-function tlaplus-tex-buffer "tlaplus-tex")
 (declare-function tlaplus-check-inductive "tlaplus-apalache")
+(declare-function tlaplus-doctor "tlaplus-doctor")
 (declare-function tlaplus-apalache-typecheck "tlaplus-apalache")
 
 (defcustom tlaplus-indent-offset 4
@@ -993,6 +994,7 @@ Its Apalache type annotation, if any, is shown too."
     (define-key map (kbd "e") #'tlaplus-tex-buffer)
     (define-key map (kbd "v") #'tlaplus-check-inductive)
     (define-key map (kbd "y") #'tlaplus-apalache-typecheck)
+    (define-key map (kbd "d") #'tlaplus-doctor)
     map)
   "Keymap of TLA+ commands, shared by `tlaplus-mode' and `tlaplus-dev-mode'.")
 (fset 'tlaplus-command-map tlaplus-command-map)
@@ -1026,6 +1028,7 @@ Its Apalache type annotation, if any, is shown too."
     ["Find model/spec" ff-find-other-file]
     ["TLA+ REPL" tlaplus-repl]
     ["Typeset as PDF (TLATeX)" tlaplus-tex-buffer]
+    ["Check the installation (doctor)" tlaplus-doctor]
     "---"
     ["Flymake (SANY)" flymake-mode
      :style toggle :selected (bound-and-true-p flymake-mode)]

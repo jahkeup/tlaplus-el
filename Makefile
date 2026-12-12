@@ -11,7 +11,7 @@ SRCS  := $(filter-out %-pkg.el %-autoloads.el,$(wildcard *.el))
 TESTS := $(wildcard test/*-test.el)
 ELCS  := $(SRCS:.el=.elc)
 
-.PHONY: all check compile test conformance lint checkdoc package-lint autoloads clean
+.PHONY: all check compile test conformance doctor lint checkdoc package-lint autoloads clean
 
 all: check
 
@@ -34,6 +34,10 @@ test:
 conformance:
 	$(BATCH) -L test -l test/tlaplus-test-helper.el -l test/tlaplus-conformance-test.el \
 	  --eval '(ert-run-tests-batch-and-exit (quote (tag tlaplus-conformance)))'
+
+# Probe the installed TLA+ tools the way the package uses them.
+doctor:
+	$(BATCH) -l tlaplus -f tlaplus-doctor-batch
 
 lint: checkdoc package-lint
 

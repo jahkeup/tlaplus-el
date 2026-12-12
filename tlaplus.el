@@ -63,6 +63,7 @@
 (require 'tlaplus-pcal)
 (require 'tlaplus-tex)
 (require 'tlaplus-apalache)
+(require 'tlaplus-doctor)
 (require 'tlaplus-project)
 (require 'tlaplus-ts-mode)
 
