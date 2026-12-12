@@ -19,6 +19,7 @@
 ;;; Code:
 
 (require 'tlaplus-core)
+(require 'tlaplus-backend)
 
 (defcustom tlaplus-pcal-arguments nil
   "Extra arguments passed to the PlusCal translator, e.g. (\"-termination\")."
@@ -54,12 +55,14 @@ LINE and COLUMN are nil when the translator gave no location."
           (and (match-string 2 output) (string-to-number (match-string 2 output)))
           (and (match-string 3 output) (string-to-number (match-string 3 output))))))
 
-(defun tlaplus-pcal-command (file)
-  "Return the command line translating FILE."
-  (apply #'tlaplus-tool-command 'pcal
-         (append (unless tlaplus-pcal-write-cfg '("-nocfg"))
-                 tlaplus-pcal-arguments
-                 (list (file-name-nondirectory file)))))
+(defun tlaplus-pcal-command (file &optional translator)
+  "Return the command line translating FILE.
+TRANSLATOR names the translator, by default `tlaplus-pcal-translator'."
+  (tlaplus-translator-command
+   (tlaplus-translator-get translator)
+   (append (unless tlaplus-pcal-write-cfg '("-nocfg"))
+           tlaplus-pcal-arguments
+           (list (file-name-nondirectory file)))))
 
 ;;;###autoload
 (defun tlaplus-pcal-translate ()

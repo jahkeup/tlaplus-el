@@ -138,6 +138,14 @@ matters."
 Return a plist with :env, see `tlaplus-define-checker'."
   (list :env (tlaplus-java-library-environment dirs)))
 
+(defun tlaplus-library-property-argument (dirs)
+  "Pass module DIRS as one -DTLA-Library=DIR:DIR command-line argument.
+For implementations that accept TLC's JVM property as an option.
+Return a plist with :args, see `tlaplus-define-checker'."
+  (list :args (and dirs
+                   (list (concat "-DTLA-Library="
+                                 (mapconcat #'file-local-name dirs path-separator))))))
+
 (defun tlaplus-library-flag (flag)
   "Return a :library function passing each module directory after FLAG."
   (lambda (dirs)
@@ -261,6 +269,21 @@ complete process environment to use."
  :arguments 'tlaplus-tlc-arguments
  :documentation "TLC from the Java TLA+ tools (tla2tools.jar).")
 
+(defcustom tlaplus-everystate-arguments '("-workers" "auto")
+  "Extra arguments passed to everystate for every model."
+  :group 'tlaplus
+  :type '(repeat string))
+
+(tlaplus-define-checker
+ 'everystate
+ :tool 'everystate
+ :arguments 'tlaplus-everystate-arguments
+ ;; Module directories as TLC's property, given as an argument; states
+ ;; are kept in memory (-metadir is accepted and ignored).
+ :library #'tlaplus-library-property-argument
+ :metadir nil
+ :documentation "everystate, a Rust model checker with TLC's interface (experimental).")
+
 (tlaplus-define-checker
  'tla-rs
  :tool 'tla-rs
@@ -268,7 +291,7 @@ complete process environment to use."
  ;; tla-rs searches -library directories; it keeps states in memory.
  :library (tlaplus-library-flag "-library")
  :metadir nil
- :documentation "tla-rs, a Rust model checker with TLC's interface.")
+ :documentation "tla-rs, a Rust model checker with TLC's interface (experimental).")
 
 ;;;; Parsers
 
@@ -345,6 +368,61 @@ to DIRECTORY's project."
  :library (tlaplus-library-flag "-I")
  :stream 'stderr
  :documentation "tla-rs's SANY emulation (through its XML exporter).")
+
+;;;; PlusCal translators
+
+(cl-defstruct (tlaplus-translator (:constructor tlaplus-translator--create)
+                                  (:copier nil))
+  "A PlusCal translator; see `tlaplus-define-translator'."
+  name tool arguments documentation)
+
+(defvar tlaplus-translators nil
+  "Registered PlusCal translators, an alist of (NAME . `tlaplus-translator').")
+
+(cl-defun tlaplus-define-translator (name &key tool (arguments #'identity) documentation)
+  "Register the PlusCal translator NAME (a symbol) and return NAME.
+TOOL is its key in `tlaplus-tool-programs'.  ARGUMENTS is called with
+the arguments of the Java translator (`pcal.trans': options, then the
+file) and returns the tool's arguments.  The tool must translate in
+place, report errors and exit as `pcal.trans' does.  DOCUMENTATION
+describes it."
+  (unless (and tool (symbolp tool)) (error "Translator %s needs a :tool" name))
+  (setf (alist-get name tlaplus-translators)
+        (tlaplus-translator--create :name name :tool tool :arguments arguments
+                                    :documentation documentation))
+  name)
+
+(defun tlaplus--registered-translator-p (value)
+  "Return non-nil if VALUE names a registered PlusCal translator."
+  (and (symbolp value) (assq value tlaplus-translators) t))
+
+(defcustom tlaplus-pcal-translator 'pcal
+  "The PlusCal translator, a name registered with `tlaplus-define-translator'."
+  :group 'tlaplus
+  :type '(symbol :tag "Translator")
+  :safe #'tlaplus--registered-translator-p)
+
+(defun tlaplus-translator-get (&optional name)
+  "Return the translator NAME, by default `tlaplus-pcal-translator'."
+  (let ((name (or name tlaplus-pcal-translator)))
+    (or (alist-get name tlaplus-translators)
+        (user-error "Unknown PlusCal translator: %S (see `tlaplus-translators')" name))))
+
+(defun tlaplus-translator-command (translator args)
+  "Return the command running TRANSLATOR with pcal.trans arguments ARGS."
+  (apply #'tlaplus-tool-command (tlaplus-translator-tool translator)
+         (funcall (tlaplus-translator-arguments translator) args)))
+
+(tlaplus-define-translator
+ 'pcal
+ :tool 'pcal
+ :documentation "pcal.trans from the Java TLA+ tools.")
+
+(tlaplus-define-translator
+ 'everystate
+ :tool 'everystate
+ :arguments (lambda (args) (cons "pcal" args))
+ :documentation "everystate's translator (follows pcal.trans 1.12; experimental).")
 
 (provide 'tlaplus-backend)
 ;;; tlaplus-backend.el ends here

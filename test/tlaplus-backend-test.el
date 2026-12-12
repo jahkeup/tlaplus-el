@@ -7,6 +7,7 @@
 (require 'tlaplus-tlc)
 (require 'tlaplus-mode)
 (require 'tlaplus-flymake)
+(require 'tlaplus-pcal)
 
 (defmacro tlaplus-backend-test-with-programs (dir programs &rest body)
   "Run BODY with fake executables PROGRAMS on `exec-path' in DIR.
@@ -72,6 +73,35 @@ PROGRAMS is a list of (NAME SCRIPT) where SCRIPT is a shell script body."
                                      "-library" (expand-file-name "mods" dir)
                                      "Spec.tla")))
       (should (equal (cdr inv) '("HOME=/h"))))))
+
+(ert-deftest tlaplus-backend-test-everystate-invocation ()
+  (tlaplus-backend-test-with-programs dir '(("everystate" "exit 0"))
+    (let* ((tlaplus-library-path (list (expand-file-name "a" dir) (expand-file-name "b" dir)))
+           (tlaplus-everystate-arguments '("-workers" "auto"))
+           (process-environment '("HOME=/h"))
+           (inv (tlaplus-checker-invocation
+                 (tlaplus-checker-get 'everystate) "Spec.tla"
+                 :config "MC.cfg" :metadir "/tmp/m" :directory dir)))
+      ;; The module path is TLC's property, as one argument.
+      (should (equal (car inv)
+                     (list "everystate" "-workers" "auto" "-config" "MC.cfg"
+                           (concat "-DTLA-Library=" (expand-file-name "a" dir)
+                                   path-separator (expand-file-name "b" dir))
+                           "Spec.tla")))
+      (should (equal (cdr inv) '("HOME=/h"))))))
+
+(ert-deftest tlaplus-backend-test-translators ()
+  (should (eq (tlaplus-translator-name (tlaplus-translator-get)) 'pcal))
+  (should-error (tlaplus-translator-get 'nope) :type 'user-error)
+  (should (safe-local-variable-p 'tlaplus-pcal-translator 'everystate))
+  (should-not (safe-local-variable-p 'tlaplus-pcal-translator 'evil))
+  (tlaplus-backend-test-with-programs dir '(("everystate" "exit 0") ("pcal" "exit 0"))
+    (let ((tlaplus-pcal-arguments nil) (tlaplus-pcal-write-cfg nil))
+      (should (equal (tlaplus-pcal-command "/x/A.tla")
+                     '("pcal" "-nocfg" "A.tla")))
+      (let ((tlaplus-pcal-translator 'everystate))
+        (should (equal (tlaplus-pcal-command "/x/A.tla")
+                       '("everystate" "pcal" "-nocfg" "A.tla")))))))
 
 (ert-deftest tlaplus-backend-test-no-metadir-for-tla-rs ()
   (let ((tlaplus-tlc-metadir 'temp)
