@@ -80,6 +80,34 @@
             };
           };
 
+          # Apalache, the symbolic model checker and type checker, from its
+          # release (one platform-independent jar) run on JDK 25 as upstream
+          # recommends. Mature, so it is part of every toolchain.
+          apalache = pkgs.stdenvNoCC.mkDerivation rec {
+            pname = "apalache";
+            version = "0.63.0";
+            src = pkgs.fetchurl {
+              url = "https://github.com/apalache-mc/apalache/releases/download/v${version}/apalache-${version}.tgz";
+              # sha256 a756e96a... as published in the release's sha256sum.txt
+              hash = "sha256-p1bpavJJvzPNdilmeklHLLJqyCJ8SFg9oTm0FINNWd8=";
+            };
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            dontBuild = true;
+            installPhase = ''
+              mkdir -p $out/libexec/apalache $out/bin
+              cp -r bin lib $out/libexec/apalache/
+              makeWrapper $out/libexec/apalache/bin/apalache-mc $out/bin/apalache-mc \
+                --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.jdk25 ]}
+            '';
+            meta = {
+              description = "Symbolic model checker and type checker for TLA+";
+              homepage = "https://apalache-mc.org";
+              license = pkgs.lib.licenses.asl20;
+              mainProgram = "apalache-mc";
+              sourceProvenance = [ pkgs.lib.sourceTypes.binaryBytecode ];
+            };
+          };
+
           # TeX for TLATeX: LaTeX, dvisvgm and the standalone class for
           # images, and the packages of Org's default LaTeX preamble.
           texlive = pkgs.texliveSmall.withPackages (
@@ -117,6 +145,7 @@
           inputsFor = tc: [
             tc.emacs
             tlaplus
+            apalache
             texlive
             pkgs.gnumake
           ];
@@ -198,6 +227,7 @@
             tlaplus
             tla-rs
             everystate
+            apalache
             tlaplus-el
             tlaplus-melpa
             toolchains
@@ -217,11 +247,17 @@
         tlaplus = s.tlaplus;
         tla-rs = s.tla-rs;
         everystate = s.everystate;
+        apalache = s.apalache;
       });
 
       checks = forAllSystems (s: {
-        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "test" { };
-        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "test" { };
+        # Apalache is in every toolchain, so its tests must not skip.
+        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "test" {
+          extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "apalache";
+        };
+        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "test" {
+          extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "apalache";
+        };
         compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile" { };
         lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint" { };
         # Every implementation against TLA+ 1.8, failing if one is missing.
