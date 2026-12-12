@@ -180,6 +180,8 @@
           try-emacs = pkgs.emacs.pkgs.withPackages (epkgs: [
             tlaplus-melpa
             epkgs.auctex
+            # A quiet, conventional starting point for the session's UI.
+            epkgs.better-defaults
             (epkgs.treesit-grammars.with-grammars (g: [ g.tree-sitter-tlaplus ]))
           ]);
           try = pkgs.writeShellApplication {

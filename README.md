@@ -21,8 +21,10 @@ nix run .#try -- path/to/Spec.tla              # your own files instead of the t
 This starts a disposable Emacs with the package and everything it can use:
 TLC/SANY/PlusCal (TLA+ 1.8), Apalache, TLATeX with TeX Live, AUCTeX and the
 tree-sitter grammar. Flymake (SANY and Apalache types), tree-sitter
-highlighting, `tlaplus-dev-mode` and Org Babel are enabled. Your own Emacs
-configuration is neither read nor touched.
+highlighting, `tlaplus-dev-mode` and Org Babel are enabled, on top of
+[better-defaults](https://github.com/emacsorphanage/better-defaults) for a
+quiet, conventional interface. Your own Emacs configuration is neither read
+nor touched.
 
 It opens a writable copy of [examples/](examples), a guided tour
 (`README.org`) with specs, models, a PlusCal algorithm, implementation code

@@ -287,7 +287,8 @@ ERT, or as a Babel result.
 ### The disposable session (`nix run .#try`)
 
 - `packages.try` is `tlaplus-emacs`, a wrapper around an Emacs carrying the
-  MELPA build (`packages.melpa`), AUCTeX and the grammar, with `tlaplus18`,
+  MELPA build (`packages.melpa`), AUCTeX, better-defaults (loaded first in
+  init.el so the no-droppings settings override it) and the grammar, with `tlaplus18`,
   Apalache and TeX Live on PATH. The configuration is in
   `nix/try/{early-init,init}.el` and the tour in `examples/`. Neither is
   part of the MELPA package.

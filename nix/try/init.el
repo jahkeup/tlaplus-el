@@ -10,6 +10,14 @@
 
 ;;; Code:
 
+;;;; A low-noise starting point
+
+;; better-defaults: no tool/scroll bars, ido, uniquify, show-paren,
+;; save-place, savehist...  Its state files live under
+;; `user-emacs-directory', i.e. this session.  Loaded first so the
+;; settings below win (it would otherwise enable backups in a directory).
+(require 'better-defaults)
+
 ;;;; Write nothing beside visited files
 
 (setq make-backup-files nil

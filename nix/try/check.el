@@ -22,6 +22,12 @@
   (try-check "TMPDIR is the session's"
              (string-prefix-p (file-name-as-directory state)
                               (expand-file-name temporary-file-directory)))
+  (try-check "better-defaults is enabled"
+             (and (featurep 'better-defaults) (bound-and-true-p save-place-mode)
+                  (bound-and-true-p savehist-mode) (bound-and-true-p show-paren-mode)))
+  (try-check "better-defaults keeps its state in the session"
+             (string-prefix-p (file-name-as-directory state)
+                              (expand-file-name save-place-file)))
   (try-check "no backups, auto-saves or lock files"
              (not (or make-backup-files auto-save-default create-lockfiles)))
   ;; Edit and save a demo file: nothing may appear beside it.
