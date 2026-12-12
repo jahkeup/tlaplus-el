@@ -156,7 +156,8 @@ Return a plist with :args, see `tlaplus-define-checker'."
 (cl-defstruct (tlaplus-checker (:constructor tlaplus-checker--create)
                                (:copier nil))
   "A model checker implementation; see `tlaplus-define-checker'."
-  name tool arguments library metadir classify error-regexps documentation)
+  name tool arguments library metadir classify error-regexps documentation
+  invocation-function report)
 
 (defvar tlaplus-checkers nil
   "Registered model checkers, an alist of (NAME . `tlaplus-checker').")
@@ -165,21 +166,31 @@ Return a plist with :args, see `tlaplus-define-checker'."
                                        (library #'tlaplus-library-java-property)
                                        (metadir t)
                                        (classify #'tlaplus-tlc-classify)
-                                       error-regexps documentation)
+                                       error-regexps documentation
+                                       invocation report)
   "Register the model checker NAME (a symbol) and return NAME.
 TOOL is its key in `tlaplus-tool-programs'.  ARGUMENTS is a variable
 holding its default arguments.  LIBRARY is a function of a list of
 module directories returning a plist with :args (extra arguments) and
 :env (extra environment entries).  METADIR non-nil means it takes
-TLC's -metadir option.  CLASSIFY is called like `tlaplus-tlc-classify'.
-ERROR-REGEXPS are extra entries for
-`compilation-error-regexp-alist-alist'.  DOCUMENTATION describes it."
+TLC's -metadir option; `always' means a run directory is needed even
+when `tlaplus-tlc-metadir' is nil.  CLASSIFY is called like
+`tlaplus-tlc-classify'.  ERROR-REGEXPS are extra entries for
+`compilation-error-regexp-alist-alist'.  DOCUMENTATION describes it.
+
+INVOCATION, for checkers whose command line is not TLC's, is called
+with the spec and the keys of `tlaplus-checker-invocation' (plus
+:defaults, the merged default and model arguments, and :library-args)
+and returns the arguments.  REPORT is called with the output and the
+run directory after a run, before the directory is removed, and may
+return text (e.g. a counterexample) to append to the output."
   (unless (and tool (symbolp tool)) (error "Checker %s needs a :tool" name))
   (setf (alist-get name tlaplus-checkers)
         (tlaplus-checker--create :name name :tool tool :arguments arguments
                                  :library library :metadir metadir
                                  :classify classify :error-regexps error-regexps
-                                 :documentation documentation))
+                                 :documentation documentation
+                                 :invocation-function invocation :report report))
   name)
 
 (defun tlaplus--registered-checker-p (value)
@@ -206,9 +217,14 @@ Java TLC of TLA+ 1.8) or `tla-rs'."
   "Return the names of the registered checkers."
   (mapcar #'car tlaplus-checkers))
 
+(defun tlaplus--option-name (arg)
+  "Return the option name of ARG (\"--length\" for \"--length=3\"), or nil."
+  (and (string-prefix-p "-" arg)
+       (car (split-string arg "="))))
+
 (defun tlaplus--option-names (args)
-  "Return the option names (\"-workers\") appearing in ARGS."
-  (seq-filter (lambda (a) (string-prefix-p "-" a)) args))
+  "Return the option names (\"-workers\", \"--length\") appearing in ARGS."
+  (delq nil (mapcar #'tlaplus--option-name args)))
 
 (defun tlaplus-merge-arguments (defaults overrides)
   "Return DEFAULTS followed by OVERRIDES, dropping defaults OVERRIDES replace.
@@ -220,11 +236,14 @@ repeated options."
         (kept nil))
     (while defaults
       (let ((arg (pop defaults)))
-        (if (member arg replaced)
-            ;; Skip its value too.
-            (when (and defaults (not (string-prefix-p "-" (car defaults))))
-              (pop defaults))
-          (push arg kept))))
+        (cond
+         ;; --opt=value: the value is part of the argument.
+         ((and (string-search "=" arg) (member (tlaplus--option-name arg) replaced)))
+         ((member arg replaced)
+          ;; Skip its value too.
+          (when (and defaults (not (string-prefix-p "-" (car defaults))))
+            (pop defaults)))
+         (t (push arg kept)))))
     (append (nreverse kept) overrides)))
 
 (defun tlaplus-checker-invocation (checker spec &rest keys)
@@ -238,13 +257,17 @@ complete process environment to use."
          (metadir (and (tlaplus-checker-metadir checker) (plist-get keys :metadir)))
          (config (plist-get keys :config))
          (defaults (and (tlaplus-checker-arguments checker)
-                        (symbol-value (tlaplus-checker-arguments checker)))))
+                        (symbol-value (tlaplus-checker-arguments checker))))
+         (merged (tlaplus-merge-arguments defaults (plist-get keys :arguments))))
     (cons (apply #'tlaplus-tool-command (tlaplus-checker-tool checker)
-                 (append (tlaplus-merge-arguments defaults (plist-get keys :arguments))
-                         (and metadir (list "-metadir" (file-local-name metadir)))
-                         (and config (list "-config" config))
-                         (plist-get lib :args)
-                         (list spec)))
+                 (if-let* ((fn (tlaplus-checker-invocation-function checker)))
+                     (apply fn spec :defaults merged :library-args (plist-get lib :args)
+                            :library lib :metadir metadir keys)
+                   (append merged
+                           (and metadir (list "-metadir" (file-local-name metadir)))
+                           (and config (list "-config" config))
+                           (plist-get lib :args)
+                           (list spec))))
           (append (plist-get lib :env) process-environment))))
 
 (defun tlaplus-checker-error-regexp-alist ()
@@ -292,6 +315,67 @@ complete process environment to use."
  :library (tlaplus-library-flag "-library")
  :metadir nil
  :documentation "tla-rs, a Rust model checker with TLC's interface (experimental).")
+
+;;;; Apalache (functions in tlaplus-apalache.el)
+
+(autoload 'tlaplus-apalache-check-invocation "tlaplus-apalache")
+(autoload 'tlaplus-apalache-simulate-invocation "tlaplus-apalache")
+(autoload 'tlaplus-apalache-classify "tlaplus-apalache")
+(autoload 'tlaplus-apalache-report "tlaplus-apalache")
+
+(defcustom tlaplus-apalache-length 10
+  "Default bound on the number of steps Apalache explores (--length).
+A model's :args may override it, e.g. (\"--length=20\")."
+  :group 'tlaplus
+  :type 'natnum
+  :safe #'natnump)
+
+(defcustom tlaplus-apalache-arguments nil
+  "Extra arguments passed to `apalache-mc check' for every model."
+  :group 'tlaplus
+  :type '(repeat string))
+
+(defcustom tlaplus-apalache-simulate-arguments '("--max-run=100")
+  "Extra arguments passed to `apalache-mc simulate' for every model."
+  :group 'tlaplus
+  :type '(repeat string))
+
+(defconst tlaplus-apalache-error-regexp-alist
+  `((tlaplus-apalache
+     ,(rx "[" (group (+ (not (in "]:\n"))) ".tla") ":" (group (+ digit)) ":"
+          (group (+ digit)) "-" (group (+ digit)) ":" (group (+ digit)) "]")
+     1 (2 . 4) (3 . 5) 2))
+  "Compilation regexps for Apalache's locations: a file, line and column range.")
+
+(defun tlaplus-apalache-library (dirs)
+  "Hand module DIRS to Apalache's invocation, which stages them.
+Apalache only looks for modules beside the spec."
+  (list :stage dirs))
+
+(tlaplus-define-checker
+ 'apalache
+ :tool 'apalache
+ :arguments 'tlaplus-apalache-arguments
+ :library #'tlaplus-apalache-library
+ ;; Apalache writes _apalache-out beside the spec unless given --out-dir.
+ :metadir 'always
+ :classify #'tlaplus-apalache-classify
+ :invocation #'tlaplus-apalache-check-invocation
+ :report #'tlaplus-apalache-report
+ :error-regexps tlaplus-apalache-error-regexp-alist
+ :documentation "Apalache: bounded symbolic model checking (SMT).")
+
+(tlaplus-define-checker
+ 'apalache-simulate
+ :tool 'apalache
+ :arguments 'tlaplus-apalache-simulate-arguments
+ :library #'tlaplus-apalache-library
+ :metadir 'always
+ :classify #'tlaplus-apalache-classify
+ :invocation #'tlaplus-apalache-simulate-invocation
+ :report #'tlaplus-apalache-report
+ :error-regexps tlaplus-apalache-error-regexp-alist
+ :documentation "Apalache's symbolic simulation of random runs.")
 
 ;;;; Parsers
 

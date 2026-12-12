@@ -144,20 +144,23 @@ METADIR and CHECKER are as for `tlaplus-model-invocation'."
   "Return the metadir to use for MODEL and whether it is temporary.
 A temporary metadir is created on the host where MODEL runs (see
 `make-nearby-temp-file'), so remote runs get a remote directory.
-None is made for commands or checkers without -metadir; CHECKER is
-the default checker name."
-  (pcase tlaplus-tlc-metadir
-    ('nil (cons nil nil))
-    ('temp (if (or (tlaplus-model-command model)
-                   (not (tlaplus-checker-metadir
-                         (tlaplus-model-checker-object model checker))))
-               (cons nil nil)
-             (let ((default-directory (tlaplus-model-default-directory model)))
-               (cons (make-nearby-temp-file "tlaplus-states-" t) t))))
-    ((pred stringp)
-     (cons (expand-file-name tlaplus-tlc-metadir
-                             (tlaplus-model-default-directory model))
-           nil))))
+None is made for commands or checkers without -metadir; checkers
+needing one (metadir `always') get a temporary one even when
+`tlaplus-tlc-metadir' is nil.  CHECKER is the default checker name."
+  (let ((wants (and (not (tlaplus-model-command model))
+                    (tlaplus-checker-metadir
+                     (tlaplus-model-checker-object model checker))))
+        (temp (lambda ()
+                (let ((default-directory (tlaplus-model-default-directory model)))
+                  (cons (make-nearby-temp-file "tlaplus-states-" t) t)))))
+    (cond
+     ((not wants) (cons nil nil))
+     ((stringp tlaplus-tlc-metadir)
+      (cons (expand-file-name tlaplus-tlc-metadir
+                              (tlaplus-model-default-directory model))
+            nil))
+     ((or (eq tlaplus-tlc-metadir 'temp) (eq wants 'always)) (funcall temp))
+     (t (cons nil nil)))))
 
 (defun tlaplus--make-result (model output exit-code &optional checker)
   "Return a `tlaplus-result' for MODEL from OUTPUT and EXIT-CODE.
@@ -191,8 +194,13 @@ in the buffer \" *tlaplus-output*\"."
           ;; `process-file' runs in the output buffer's own directory.
           (setq default-directory dir)
           (erase-buffer)
-          (let ((code (apply #'process-file (car cmd) nil t nil (cdr cmd))))
-            (tlaplus--make-result model (buffer-string) code checker)))
+          (let* ((code (apply #'process-file (car cmd) nil t nil (cdr cmd)))
+                 (output (buffer-string))
+                 (report (tlaplus--run-report model output (car meta) checker)))
+            (when report
+              (goto-char (point-max))
+              (insert "\n" (string-trim-right report) "\n"))
+            (tlaplus--make-result model output code checker)))
       (when (cdr meta) (delete-directory (car meta) t)))))
 
 ;;;; Compilation mode for TLC and SANY output
@@ -320,6 +328,7 @@ KEYS are the :title and :checker it was started with.")
                         :sentinel #'tlaplus--sentinel)))
             (set-marker (process-mark proc) (point-max) buffer)
             (when (cdr meta) (process-put proc 'tlaplus-metadir (car meta)))
+            (process-put proc 'tlaplus-rundir (car meta))
             (setq tlaplus--current
                   (list :model model :start (copy-marker start)))
             (tlaplus--update-mode-line)))))))
@@ -330,27 +339,46 @@ KEYS are the :title and :checker it was started with.")
     (process-put proc 'tlaplus-metadir nil)
     (ignore-errors (delete-directory meta t))))
 
+(defun tlaplus--run-report (model output rundir &optional checker)
+  "Return the checker's report on MODEL's run in RUNDIR, or nil.
+OUTPUT is the run's output; CHECKER the default checker name."
+  (unless (or (tlaplus-model-command model) (null rundir))
+    (when-let* ((fn (tlaplus-checker-report
+                     (tlaplus-model-checker-object model checker))))
+      (ignore-errors (funcall fn output rundir)))))
+
 (defun tlaplus--sentinel (proc _event)
   "Record the result of PROC and continue with the next model."
   (when (memq (process-status proc) '(exit signal))
-    ;; Clean up even when the output buffer has been killed.
-    (tlaplus--cleanup-process proc)
     (let ((buffer (process-buffer proc)))
+      (unwind-protect
+          (when (buffer-live-p buffer)
+            (with-current-buffer buffer
+              (let* ((current tlaplus--current)
+                     (model (plist-get current :model))
+                     (output (buffer-substring-no-properties
+                              (plist-get current :start) (point-max)))
+                     (code (process-exit-status proc))
+                     (result (tlaplus--make-result model output code tlaplus--checker))
+                     ;; Read artifacts (e.g. counterexamples) before cleanup.
+                     (report (tlaplus--run-report model output
+                                                  (process-get proc 'tlaplus-rundir)
+                                                  tlaplus--checker)))
+                (when report (tlaplus--insert "\n" (string-trim-right report) "\n"))
+                (push result tlaplus--results)
+                (setq tlaplus--current nil)
+                (tlaplus--insert
+                 (format "\n%s %s (exit %s)%s\n"
+                         (tlaplus--status-label result)
+                         (tlaplus-model-display-name model) code
+                         (if (and (eq (tlaplus-result-status result) 'pass)
+                                  (tlaplus-result-message result))
+                             (concat ": " (tlaplus-result-message result))
+                           ""))))))
+        ;; Clean up even when the output buffer has been killed.
+        (tlaplus--cleanup-process proc))
       (when (buffer-live-p buffer)
-        (with-current-buffer buffer
-          (let* ((current tlaplus--current)
-                 (model (plist-get current :model))
-                 (output (buffer-substring-no-properties
-                          (plist-get current :start) (point-max)))
-                 (code (process-exit-status proc))
-                 (result (tlaplus--make-result model output code tlaplus--checker)))
-            (push result tlaplus--results)
-            (setq tlaplus--current nil)
-            (tlaplus--insert
-             (format "\n%s %s (exit %s)\n"
-                     (tlaplus--status-label result)
-                     (tlaplus-model-display-name model) code))
-            (tlaplus--start-next buffer)))))))
+        (tlaplus--start-next buffer)))))
 
 (defun tlaplus--status-label (result)
   "Return a propertized PASS/FAIL/ERROR label for RESULT."
@@ -381,7 +409,8 @@ KEYS are the :title and :checker it was started with.")
                         (or (tlaplus-result-message r) ""))
                        ((tlaplus-result-distinct r)
                         (format "%d distinct states" (tlaplus-result-distinct r)))
-                       (t "")))))
+                       ;; e.g. a bounded check's "no error up to length 10"
+                       (t (or (tlaplus-result-message r) ""))))))
       (tlaplus--update-mode-line)
       (message "%s: %s" (or tlaplus--title "TLA+") (tlaplus-results-summary results))
       (when tlaplus--finish-callback

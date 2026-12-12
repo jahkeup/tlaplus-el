@@ -136,6 +136,10 @@ PROGRAMS is a list of (NAME SCRIPT) where SCRIPT is a shell script body."
   (should (equal (tlaplus-merge-arguments '("-workers" "auto") nil)
                  '("-workers" "auto"))))
 
+(ert-deftest tlaplus-backend-test-merge-equals-options ()
+  (should (equal (tlaplus-merge-arguments '("--length=10" "--max-run=100") '("--length=3"))
+                 '("--max-run=100" "--length=3"))))
+
 (ert-deftest tlaplus-backend-test-model-arguments-replace-defaults ()
   (tlaplus-backend-test-with-programs dir '(("tla-rs" "exit 0"))
     (let ((tlaplus-tla-rs-arguments '("-workers" "auto")))
