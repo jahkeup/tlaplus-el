@@ -1,0 +1,767 @@
+\input texinfo    @c -*- texinfo -*-
+@c %**start of header
+@setfilename tlaplus.info
+@settitle tlaplus.el: TLA+ in Emacs
+@documentencoding UTF-8
+@documentlanguage en
+@syncodeindex fn cp
+@syncodeindex vr cp
+@syncodeindex ky cp
+@c %**end of header
+
+@copying
+This manual is for tlaplus.el 0.1.0, Emacs support for writing,
+checking and publishing TLA+ specifications.
+
+Copyright @copyright{} 2026 Jacob Vallejo
+
+@quotation
+Permission is granted to copy, distribute and/or modify this document
+under the terms of the GNU General Public License, version 3 or any
+later version published by the Free Software Foundation.
+@end quotation
+@end copying
+
+@dircategory Emacs misc features
+@direntry
+* tlaplus: (tlaplus).   TLA+ specifications: editing, model checking, proofs.
+@end direntry
+
+@titlepage
+@title tlaplus.el
+@subtitle TLA+ in Emacs
+@author Jacob Vallejo
+@page
+@vskip 0pt plus 1filll
+@insertcopying
+@end titlepage
+
+@contents
+
+@ifnottex
+@node Top
+@top tlaplus.el
+
+tlaplus.el is for writing TLA+ specifications next to the code that
+implements them: editing TLA+ and PlusCal, finding errors as you type,
+and running models like a test suite from the spec, the model or the
+implementation.  It also covers Apalache's symbolic checking and
+proofs of inductive invariants, literate specs in Org, and typesetting
+with TLATeX.
+
+Open this manual from Emacs with @kbd{M-x tlaplus-info}, @kbd{C-c C-t
+h} in a TLA+ buffer, or @kbd{C-h i m tlaplus @key{RET}}.
+
+@insertcopying
+@end ifnottex
+
+@menu
+* Overview::            What TLA+ is, and what this package does.
+* Getting started::     Installing, the tools, and a guided tour.
+* Editing::             The major modes and what they offer.
+* Checking::            Errors as you type, and running models.
+* Projects::            Model suites and implementation code.
+* Implementations::     TLC and its alternatives.
+* Apalache::            Symbolic checking, inductive invariants, types.
+* PlusCal::             Translating algorithms.
+* Org::                 Literate specs with Org Babel.
+* TLATeX::              Typesetting, and AUCTeX.
+* ERT::                 Model checks as Emacs tests.
+* Troubleshooting::     The doctor, and common problems.
+* Customization::       The main options.
+* Resources::           Learning TLA+ and the tools.
+* Index::
+@end menu
+
+@node Overview
+@chapter Overview
+
+@cindex TLA+
+TLA+ is a language for specifying systems (concurrent and distributed
+algorithms above all) designed by Leslie Lamport.  A specification
+describes the states a system may be in and the steps it may take.
+Tools then check that properties hold: TLC by exploring every
+reachable state of a finite model, Apalache symbolically with an SMT
+solver, and TLAPS by proof.  PlusCal is an algorithm language that
+translates to TLA+.  This manual only touches on TLA+ itself.
+@xref{Resources}, for where to learn it.
+
+@cindex intent
+tlaplus.el treats a spec as part of the code base:
+
+@itemize
+@item
+Specs, models (TLC @file{.cfg} files) and implementation buffers share
+one set of commands.  Implementation code can be @emph{wired} to the
+models of its specification and checked from there, and without
+wiring, the whole project suite runs.  @xref{Projects}.
+@item
+It builds on Emacs' own facilities, @code{compilation-mode}, Flymake,
+@code{project.el}, xref, eldoc, imenu, completion, tree-sitter, Org
+Babel, ERT and AUCTeX, instead of replacing them.
+@item
+The TLA+ 1.8 tools are the reference.  Other implementations can be
+plugged in and are tested against TLC's behaviour.
+@xref{Implementations}.
+@end itemize
+
+@node Getting started
+@chapter Getting started
+
+@menu
+* Installation::
+* The tools::           Where the TLA+ tools come from.
+* Trying it::           A disposable, provisioned Emacs.
+@end menu
+
+@node Installation
+@section Installation
+
+@cindex installation
+The package is on MELPA as @code{tlaplus} and needs Emacs 30.1 or
+newer.  A typical configuration:
+
+@lisp
+(use-package tlaplus
+  :ensure t
+  :hook ((tlaplus-mode . tlaplus-flymake-setup)
+         (tlaplus-mode . tlaplus-apalache-flymake-setup)
+         (hack-local-variables . tlaplus-dev-mode-maybe)))
+@end lisp
+
+Everything is autoloaded: @file{.tla} files open in
+@code{tlaplus-mode}, TLC models in @code{tlaplus-cfg-mode}, and the
+Org Babel, AUCTeX and ERT integrations load when first used.
+
+@node The tools
+@section The tools
+
+@cindex tools, locating
+@vindex tlaplus-tool-programs
+@vindex tlaplus-tools-jar
+@vindex tlaplus-use-nix
+@vindex tlaplus-nix-installable
+The TLA+ tools are found, in order:
+
+@enumerate
+@item
+From @code{tlaplus-tools-jar}, a @file{tla2tools.jar} run with
+@code{tlaplus-java-program}, when it is set.
+@item
+As the programs named in @code{tlaplus-tool-programs}.  The defaults
+are the wrappers of nixpkgs' @code{tlaplus18} package: @command{tlc},
+@command{tlasany}, @command{pcal}, @command{tlatex} and
+@command{tlarepl}.
+@item
+For classes without a wrapper (TLATeX's LaTeX mode), with the Java and
+jar named by an installed wrapper.
+@item
+Through @command{nix shell nixpkgs#tlaplus18} when
+@code{tlaplus-use-nix} allows it (by default, only if nothing else
+was found).  @code{tlaplus-nix-installable} pins another source, for
+example the project's own flake.
+@end enumerate
+
+@vindex tlaplus-library-path
+Modules outside a spec's directory, such as the CommunityModules, are
+found through @code{tlaplus-library-path}.  Relative entries are
+resolved against the project root.
+
+@cindex safety, local variables
+Options that choose which program runs, or the arguments it gets, are
+not safe as file-local values, so Emacs asks before a project's
+@file{.dir-locals.el} can set them.
+
+@node Trying it
+@section Trying it
+
+@cindex try
+@cindex tour
+From a checkout, @command{nix run .#try} starts a disposable Emacs
+that has the package, the TLA+ tools, Apalache, TLATeX and the
+tree-sitter grammar, with Flymake and Org Babel enabled.  It opens a
+guided tour (@file{examples/README.org}) whose blocks you evaluate one
+by one.  Everything the session writes lives in one temporary
+directory that is removed on exit, and no backups, auto-saves or lock
+files are written.
+
+@node Editing
+@chapter Editing
+
+@menu
+* TLA+ buffers::        @code{tlaplus-mode} and its keys.
+* Navigation::          imenu, xref, eldoc, completion, outline.
+* Models::              TLC configuration files.
+* Tree-sitter::         @code{tlaplus-ts-mode}.
+@end menu
+
+@node TLA+ buffers
+@section TLA+ buffers
+
+@findex tlaplus-mode
+@cindex indentation
+@cindex PlusCal, editing
+@code{tlaplus-mode} edits @file{.tla} files.  Its main features:
+
+@itemize
+@item
+Nested @samp{(* @dots{} *)} and @samp{\*} comments.  A PlusCal
+algorithm inside @samp{(* --algorithm @dots{} *)} is treated as code,
+so it is highlighted and indented like code.
+@item
+Highlighting of modules, definitions, declarations, TLAPS proof steps,
+primed variables and PlusCal.
+@item
+@vindex tlaplus-indent-offset
+Indentation (@key{TAB}) that lines up @samp{/\} and @samp{\/}
+junction lists, @code{IF}/@code{THEN}/@code{ELSE}, @code{LET}/@code{IN},
+@code{CASE} arms, brackets and PlusCal blocks.  The basic offset is
+@code{tlaplus-indent-offset}.
+@item
+@cindex type annotations
+Apalache's @samp{\* @@type: @dots{};} annotations are highlighted, and
+eldoc shows a definition's type.  @xref{Apalache}.
+@item
+@cindex Unicode
+@vindex tlaplus-prettify-symbols-alist
+@code{prettify-symbols-mode} shows @samp{/\}, @samp{\in},
+@samp{==}, @dots{} as @samp{∧}, @samp{∈}, @samp{≜}.  It is off by
+default, because a one-column glyph shifts the visual alignment of
+junction lists.
+@end itemize
+
+@cindex keys
+@kindex C-c C-c
+@kindex C-c C-a
+@kindex C-c C-s
+@kindex C-c C-p
+@kindex C-c C-o
+@kindex C-c C-e
+@kindex C-c C-z
+The keys:
+
+@table @kbd
+@item C-c C-c
+@code{tlaplus-test-dwim}: check the models of this spec.  @xref{Checking}.
+@item C-c C-a
+@code{tlaplus-check-assertion}: check one invariant or property.
+@item C-c C-s
+@code{tlaplus-sany-check}: parse in a compilation buffer.
+@item C-c C-p
+@code{tlaplus-pcal-translate}: translate PlusCal.  @xref{PlusCal}.
+@item C-c C-o
+@code{ff-find-other-file}: switch between @file{Spec.tla} and @file{Spec.cfg}.
+@item C-c C-e
+@code{tlaplus-tex-buffer}: typeset as PDF.  @xref{TLATeX}.
+@item C-c C-z
+@code{tlaplus-repl}: the TLA+ REPL.
+@item C-c C-t
+@vindex tlaplus-command-map
+@code{tlaplus-command-map}, every command under one prefix: @kbd{t}
+test, @kbd{m} run a model, @kbd{s} suite, @kbd{a} assertion, @kbd{r}
+rerun, @kbd{c} parse, @kbd{p} translate, @kbd{i} REPL, @kbd{e}
+typeset, @kbd{v} inductive invariant, @kbd{y} type check, @kbd{d}
+doctor, @kbd{h} this manual.
+@end table
+
+@node Navigation
+@section Navigation
+
+@cindex xref
+@cindex completion
+@cindex eldoc
+Definitions, constants, variables and theorems are listed by imenu
+(@pxref{Imenu,,, emacs, The Emacs Manual}).  @kbd{M-.} (xref) finds
+definitions in the buffer, in sibling modules and on
+@code{tlaplus-library-path}.  eldoc shows the definition (and
+declared type) of the name at point.  @kbd{C-M-i} completes keywords,
+backslash operators (@samp{\sub} @result{} @samp{\subseteq}),
+standard-module operators and your definitions.  Separator lines and
+definitions are outline headings.
+
+@node Models
+@section Models
+
+@findex tlaplus-cfg-mode
+@cindex models
+@cindex configuration files
+TLC models are @file{.cfg} files.  Because that extension is generic,
+@code{tlaplus-cfg-mode} is chosen only for files beside a @file{.tla}
+of the same name, files naming their spec in a @samp{\* tlaplus-spec:
+Spec.tla} comment, and files starting with a TLC keyword.  It
+highlights and indents the keywords, and completes the spec's
+definitions.
+
+@node Tree-sitter
+@section Tree-sitter
+
+@findex tlaplus-ts-mode
+@code{tlaplus-ts-mode} uses the tree-sitter-tlaplus grammar for
+highlighting, imenu and defun navigation, and keeps everything else of
+@code{tlaplus-mode}.  Install the grammar with @kbd{M-x
+treesit-install-language-grammar @key{RET} tlaplus}, then:
+
+@lisp
+(add-to-list 'major-mode-remap-alist '(tlaplus-mode . tlaplus-ts-mode))
+@end lisp
+
+@node Checking
+@chapter Checking
+
+@menu
+* As you type::         Flymake with SANY.
+* Running models::      TLC from any buffer.
+* The run buffer::      Results, traces and summaries.
+@end menu
+
+@node As you type
+@section As you type
+
+@findex tlaplus-flymake-setup
+@cindex Flymake
+@code{tlaplus-flymake-setup} enables a Flymake backend
+(@pxref{Top,,, flymake, The Flymake Manual}) that parses the buffer
+with SANY, unsaved changes included.  Sibling modules resolve, and
+problems in imported modules are reported both there and at the
+importing line.  @code{tlaplus-apalache-flymake-setup} adds
+Apalache's type errors next to SANY's.
+
+@node Running models
+@section Running models
+
+@findex tlaplus-test-dwim
+@findex tlaplus-run-model
+@findex tlaplus-check-assertion
+@findex tlaplus-run-suite
+@findex tlaplus-rerun
+@cindex assertions
+@code{tlaplus-test-dwim} (@kbd{C-c C-c}) checks what the buffer is
+about.  In order, it runs:
+
+@enumerate
+@item
+models wired to the buffer (@pxref{Projects});
+@item
+in a model buffer, that model;
+@item
+in a spec, the models of that spec, or else of specs that
+@code{EXTENDS} or @code{INSTANCE} it;
+@item
+otherwise, the whole project suite.
+@end enumerate
+
+@code{tlaplus-check-assertion} checks a single invariant or property:
+the model is copied with every other one removed.
+@code{tlaplus-run-model} picks one model of the suite,
+@code{tlaplus-run-suite} runs them all, and @code{tlaplus-rerun}
+repeats the last run.  With @kbd{C-u}, each of these first asks for
+the checker to use.  @xref{Implementations}.
+
+@node The run buffer
+@section The run buffer
+
+@cindex next-error
+@vindex tlaplus-tlc-metadir
+@vindex tlaplus-tlc-arguments
+@vindex tlaplus-run-finished-functions
+Output goes to the @samp{*tlaplus*} buffer, a compilation mode
+(@pxref{Compilation Mode,,, emacs, The Emacs Manual}).  @kbd{M-g n}
+(@code{next-error}) visits the states of an error trace and the
+locations of errors in the spec.  Each model ends with PASS, FAIL (a
+violated invariant or property, a deadlock or a failed @code{Assert})
+or ERROR (the model could not be checked), and the run ends with a
+summary.
+
+TLC's state files go to a temporary directory
+(@code{tlaplus-tlc-metadir}), so specs' directories stay clean.
+@code{tlaplus-run-finished-functions} receives the results.
+
+@node Projects
+@chapter Projects and implementation code
+
+@cindex suite
+@vindex tlaplus-models
+By default the project suite is every TLC model found by
+@code{project-files} (@pxref{Projects,,, emacs, The Emacs Manual}).
+@code{tlaplus-models}, usually in @file{.dir-locals.el}, lists it
+explicitly:
+
+@lisp
+((nil . ((tlaplus-models
+          . ("specs/MC.cfg"
+             (:name "liveness" :spec "specs/MC.tla"
+              :config "specs/Live.cfg" :args ("-workers" "4")))))))
+@end lisp
+
+An entry may also run a shell command, @code{(:name "impl" :command "go
+test ./...")}, which is judged by its exit status.  This suits trace
+validation, where an implementation's tests produce traces for TLC to
+check.
+
+@cindex wiring
+@cindex annotations, @code{tlaplus-model:}
+@vindex tlaplus-associated-models
+@findex tlaplus-dev-mode
+@findex tlaplus-dev-mode-maybe
+@vindex tlaplus-dev-mode-prefix
+@kindex C-c +
+Implementation code is wired to models by a comment, in any language:
+
+@example
+// tlaplus-model: specs/Raft.cfg
+// tlaplus-model: specs/Raft.cfg#LeaderCompleteness
+@end example
+
+@noindent
+@samp{#Name} checks only that invariant or property.  Alternatively,
+set @code{tlaplus-associated-models} for a directory.
+@code{tlaplus-dev-mode} gives such buffers the commands under
+@code{tlaplus-dev-mode-prefix} (@kbd{C-c +}).  With
+@code{tlaplus-dev-mode-maybe} on @code{hack-local-variables-hook}, it
+turns on by itself in wired-up buffers.
+
+@node Implementations
+@chapter Implementations
+
+@cindex checkers
+@cindex parsers
+@cindex translators
+@vindex tlaplus-checker
+@vindex tlaplus-parser
+@vindex tlaplus-pcal-translator
+@cindex conformance
+Model checking, parsing and PlusCal translation go through pluggable
+@emph{checkers}, @emph{parsers} and @emph{translators}, chosen with
+@code{tlaplus-checker}, @code{tlaplus-parser} and
+@code{tlaplus-pcal-translator}.  You can set these per project, or per
+model with @code{:checker}.  The defaults are the TLA+ 1.8 tools.  The
+others are:
+
+@table @code
+@item apalache
+@itemx apalache-simulate
+Apalache's bounded symbolic checking and random simulation.
+@xref{Apalache}.
+@item everystate
+A Rust implementation of TLC's interface, as checker and PlusCal
+translator.  Experimental.
+@item tla-rs
+A Rust implementation of TLC's interface, as checker and parser.
+Experimental.
+@end table
+
+The experimental ones are young projects, pinned in the package's
+flake and held to TLA+ 1.8's behaviour by its conformance tests.
+@code{tlaplus-define-checker}, @code{tlaplus-define-parser} and
+@code{tlaplus-define-translator} add others.
+
+@node Apalache
+@chapter Apalache
+
+@cindex Apalache
+@cindex bounded checking
+@vindex tlaplus-apalache-length
+Apalache checks TLA+ symbolically rather than state by state, and
+type checks specs annotated with Snowcat types:
+
+@example
+VARIABLE
+  \* @@type: Int;
+  x
+@end example
+
+@table @asis
+@item Bounded checking
+Choose the @code{apalache} checker (@kbd{C-u C-c C-c}) on any model,
+since Apalache reads TLC configurations.  It explores every behaviour
+up to @code{tlaplus-apalache-length} steps (a model's
+@code{:args ("--length=20")} overrides this), for all values the model
+allows.  A pass reads @samp{no error up to length N (bounded)}.
+Counterexamples are shown in the run buffer.
+
+@item Inductive invariants
+@findex tlaplus-check-inductive
+@cindex inductive invariants
+@code{tlaplus-check-inductive} (@kbd{C-c C-t v}) proves that an
+invariant holds initially, is preserved by every step from any state
+satisfying it, and optionally implies a safety property.  It then holds
+in every reachable state, however large the state space.  The
+invariant serves as an initial predicate, so it must constrain every
+variable (conjoin @code{TypeOK}).
+
+@item Types
+@findex tlaplus-apalache-flymake-setup
+@findex tlaplus-apalache-typecheck
+@code{tlaplus-apalache-flymake-setup} reports type errors as you
+type, in annotated buffers only.  @code{tlaplus-apalache-typecheck}
+(@kbd{C-c C-t y}) runs the type checker in a compilation buffer.
+@end table
+
+Apalache looks for modules only beside the spec, so modules on
+@code{tlaplus-library-path} are staged next to it for each run.
+
+@node PlusCal
+@chapter PlusCal
+
+@findex tlaplus-pcal-translate
+@vindex tlaplus-pcal-arguments
+@vindex tlaplus-pcal-write-cfg
+@code{tlaplus-pcal-translate} (@kbd{C-c C-p}) saves the buffer,
+translates its algorithm between the @samp{\* BEGIN TRANSLATION} and
+@samp{\* END TRANSLATION} lines, and reverts the buffer, keeping
+point.  On an error, point moves to the reported location.  The
+translator's @file{.old} backup is removed, and an existing model is
+not overwritten unless @code{tlaplus-pcal-write-cfg} is set.
+
+@node Org
+@chapter Org
+
+@cindex Org Babel
+@cindex literate specs
+@vindex org-babel-default-header-args:tlaplus
+@samp{tlaplus} (or @samp{tla}) and @samp{tlaplus-cfg} source blocks
+are edited in the TLA+ modes (@kbd{C-c '}) and evaluated with
+@kbd{C-c C-c} (@pxref{Working with Source Code,,, org, The Org
+Manual}).  The @code{:action} header argument chooses what to do:
+
+@table @code
+@item check
+The default: model check the block with the model given by
+@code{:cfg}, a named @samp{tlaplus-cfg} block or a @file{.cfg} file.
+@item parse
+The parser's errors, at the block's own line numbers.
+@item translate
+The module with its PlusCal translated.
+@item typeset
+TLATeX's LaTeX (with @code{:results latex}), or an image with
+@code{:results file :file spec.svg}.
+@item inductive
+With Apalache, prove @code{:invariant} inductive, implying
+@code{:safety} if given.
+@end table
+
+@noindent
+Other header arguments:
+
+@table @code
+@item :var Max=10
+Set a constant of the model.  Strings are TLA+ expressions.
+@item :invariant
+Check only that invariant or property.
+@item :checker
+Choose the checker, and with bounded checkers, @code{:length}.
+@item :report
+@code{summary}, @code{table}, @code{trace} (the counterexample) or
+@code{output}.
+@item :module
+@itemx :extends
+Wrap a fragment in a module.
+@end table
+
+@cindex caching
+@cindex export
+Results are ordinary Babel results, so @code{:cache yes} keeps a
+report until the block or its header arguments change, and exports
+reuse it.  Because @code{:var} is part of the cache key, changing a
+value and evaluating again re-runs only that block.  Typeset blocks
+export to LaTeX (TLATeX's style is inlined, so the @file{.tex} builds
+alone) and to HTML as SVG images.
+
+@node TLATeX
+@chapter TLATeX and AUCTeX
+
+@cindex TLATeX
+@findex tlaplus-tex-buffer
+@findex tlaplus-tex-typeset
+@findex tlaplus-tex-render
+@findex tlaplus-tex-process-file
+@vindex tlaplus-tex-module-arguments
+TLATeX typesets TLA+ as mathematics.  It needs a TeX installation, and
+images also need @command{dvisvgm} and the @code{standalone} class.
+
+@itemize
+@item
+@code{tlaplus-tex-buffer} (@kbd{C-c C-e}) turns the current spec into
+a PDF, shaded by default (@code{tlaplus-tex-module-arguments}).
+@item
+@code{tlaplus-tex-typeset} and @code{tlaplus-tex-render} produce LaTeX,
+or an SVG or PDF image, of a piece of TLA+ or PlusCal.
+@item
+@cindex AUCTeX
+In LaTeX documents that load the @code{tlatex} package, AUCTeX
+(@pxref{Top,,, auctex, The AUCTeX Manual}) knows the @code{tla},
+@code{pcal} and @code{ppcal} environments and leaves their contents
+alone.  @kbd{C-c C-c TLATeX} typesets them in place, and running it
+again updates them.  Without AUCTeX, use
+@code{tlaplus-tex-process-file}.
+@end itemize
+
+TLATeX's @file{tlatex.sty} exists only inside @file{tla2tools.jar}, so
+the package regenerates it from TLATeX's own output, unless
+@code{tlaplus-tex-style-file} names one.
+
+@node ERT
+@chapter ERT
+
+@findex tlaplus-ert-deftest
+@findex tlaplus-ert-run-suite
+@cindex ERT
+Model checks can be ERT tests (@pxref{Top,,, ert, ERT: Emacs Lisp
+Regression Testing}):
+
+@lisp
+(tlaplus-ert-deftest raft-is-safe
+  :spec "specs/Raft.tla" :config "specs/Raft.cfg")
+(tlaplus-ert-deftest broken-model-is-caught
+  :config "specs/Broken.cfg" :expect fail
+  :message "Invariant .* is violated")
+@end lisp
+
+@noindent
+@code{tlaplus-ert-run-suite} runs the project suite as ERT tests.
+
+@node Troubleshooting
+@chapter Troubleshooting
+
+@findex tlaplus-doctor
+@findex tlaplus-doctor-batch
+@cindex doctor
+@cindex installation, checking
+@kbd{M-x tlaplus-doctor} (@kbd{C-c C-t d}) checks the installation as
+the package uses it, from the current buffer's directory, so project
+settings apply.  Each checker, parser and translator runs on small
+specs, and the report confirms that:
+
+@itemize
+@item
+holding models pass and violations are detected and named;
+@item
+counterexamples point into the spec;
+@item
+library modules are found;
+@item
+errors are located.
+@end itemize
+
+TLATeX and Apalache's type checking are probed too.  The report
+lists versions, sources and remedies.  For scripts, run Emacs with
+@samp{--batch -l tlaplus -f tlaplus-doctor-batch}, which exits
+non-zero on failures.
+
+Common problems:
+
+@table @asis
+@item ``TLA+ tool not found''
+Install the tools (for example @command{nix profile install
+nixpkgs#tlaplus18}), set @code{tlaplus-tools-jar}, or allow
+@code{tlaplus-use-nix}.
+@item Modules not found
+Add their directory to @code{tlaplus-library-path}.
+@item Apalache passes an obviously wrong inductive invariant
+Make sure the invariant constrains every variable, and look for an
+``Assignment error'' in the output.
+@item Nothing seems to happen in a Babel block
+Babel asks before evaluating a block (see
+@code{org-confirm-babel-evaluate}); look at the minibuffer.
+@end table
+
+@node Customization
+@chapter Customization
+
+@cindex customization
+All options are in the @code{tlaplus} group (@kbd{M-x customize-group
+@key{RET} tlaplus}).  The main ones:
+
+@table @code
+@item tlaplus-tools-jar
+@itemx tlaplus-tool-programs
+@itemx tlaplus-use-nix
+Where the tools come from.  @xref{The tools}.
+@item tlaplus-library-path
+Extra module directories.
+@item tlaplus-checker
+@itemx tlaplus-parser
+@itemx tlaplus-pcal-translator
+Which implementations to use.  @xref{Implementations}.
+@item tlaplus-tlc-arguments
+TLC's default arguments, @code{-workers auto -noGenerateSpecTE}.
+@item tlaplus-models
+@itemx tlaplus-associated-models
+The suite, and models wired to a buffer.  @xref{Projects}.
+@item tlaplus-apalache-length
+Apalache's default bound.
+@item tlaplus-indent-offset
+The indentation step.
+@end table
+
+@node Resources
+@chapter Resources
+
+@cindex resources
+@cindex learning TLA+
+Learning TLA+:
+
+@itemize
+@item
+The TLA+ home page, with the language, the tools and the papers:
+@uref{https://lamport.azurewebsites.net/tla/tla.html}.
+@item
+Leslie Lamport's video course:
+@uref{https://lamport.azurewebsites.net/video/videos.html}.
+@item
+@cite{Specifying Systems}, the book (free):
+@uref{https://lamport.azurewebsites.net/tla/book.html}.
+@item
+The TLA+ summary:
+@uref{https://lamport.azurewebsites.net/tla/summary-standalone.pdf}.
+@item
+Learn TLA+, a practical introduction by Hillel Wayne:
+@uref{https://learntla.com/}.
+@item
+The PlusCal manuals, P- and C-syntax:
+@uref{https://lamport.azurewebsites.net/tla/p-manual.pdf},
+@uref{https://lamport.azurewebsites.net/tla/c-manual.pdf}.
+@end itemize
+
+The tools and the community:
+
+@itemize
+@item
+The TLA+ Foundation: @uref{https://foundation.tlapl.us/}, and the
+community documentation: @uref{https://docs.tlapl.us/}.
+@item
+The TLA+ tools (TLC, SANY, PlusCal, TLATeX), source and releases:
+@uref{https://github.com/tlaplus/tlaplus}.  Their options are
+described in @uref{https://lamport.azurewebsites.net/tla/current-tools.pdf},
+and TLATeX in @uref{https://lamport.azurewebsites.net/tla/tlatex.html}.
+@item
+Example specifications: @uref{https://github.com/tlaplus/Examples}.
+@item
+The CommunityModules: @uref{https://github.com/tlaplus/CommunityModules}.
+@item
+TLAPS, the proof system: @uref{https://proofs.tlapl.us/}.
+@item
+Apalache: @uref{https://apalache-mc.org/docs/}, in particular running
+it (@uref{https://apalache-mc.org/docs/apalache/running.html}), its
+type checker (@uref{https://apalache-mc.org/docs/apalache/typechecker-snowcat.html},
+@uref{https://apalache-mc.org/docs/tutorials/snowcat-tutorial.html})
+and assignments (@uref{https://apalache-mc.org/docs/apalache/principles/assignments.html}).
+@item
+The tree-sitter grammar:
+@uref{https://github.com/tlaplus-community/tree-sitter-tlaplus}.
+@item
+Experimental checkers: everystate
+(@uref{https://github.com/mattzcarey/everystate}) and tla-rs
+(@uref{https://github.com/bbcvc/tla-rs}).
+@end itemize
+
+The package's source, design notes (@file{AGENTS.md}) and contribution
+guide (@file{CONTRIBUTING.md}) are at
+@uref{https://github.com/jahkeup/tlaplus-el}.
+
+@node Index
+@unnumbered Index
+
+@printindex cp
+
+@bye

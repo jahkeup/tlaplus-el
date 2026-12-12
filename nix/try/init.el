@@ -34,6 +34,13 @@
 
 (require 'tlaplus)
 
+;; Packages come from Nix rather than package.el, so add the manual's
+;; directory to Info's path: C-h i lists it, and M-x tlaplus-info opens it.
+(with-eval-after-load 'info
+  (info-initialize)
+  (add-to-list 'Info-directory-list
+               (file-name-directory (locate-library "tlaplus"))))
+
 (add-hook 'tlaplus-mode-hook #'tlaplus-flymake-setup)
 (add-hook 'tlaplus-mode-hook #'tlaplus-apalache-flymake-setup)
 (add-hook 'hack-local-variables-hook #'tlaplus-dev-mode-maybe)

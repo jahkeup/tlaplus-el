@@ -28,6 +28,13 @@
   (try-check "better-defaults keeps its state in the session"
              (string-prefix-p (file-name-as-directory state)
                               (expand-file-name save-place-file)))
+  (try-check "the manual is on Info's path (C-h i)"
+             (progn (require 'info) (Info-find-file "tlaplus" t)))
+  (try-check "M-x tlaplus-info opens it"
+             (save-window-excursion
+               (tlaplus-info)
+               (prog1 (with-current-buffer "*info*" (equal Info-current-node "Top"))
+                 (kill-buffer "*info*"))))
   (try-check "no backups, auto-saves or lock files"
              (not (or make-backup-files auto-save-default create-lockfiles)))
   ;; Edit and save a demo file: nothing may appear beside it.

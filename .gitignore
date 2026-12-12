@@ -1,6 +1,7 @@
 *.elc
 *-autoloads.el
 /result
+/doc/*.info
 /result-*
 # TLC artefacts
 states/

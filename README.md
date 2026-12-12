@@ -10,6 +10,10 @@ It builds on Emacs' own facilities (`prog-mode`, `syntax-propertize`,
 `completion-at-point`, `prettify-symbols-mode`, tree-sitter, ERT) instead of
 replacing them. Requires Emacs 30.1 or newer.
 
+The manual is in Emacs: `M-x tlaplus-info`, `C-c C-t h` in a TLA+ buffer,
+or `C-h i m tlaplus`. It covers every feature, and links to the TLA+
+resources and tool documentation this package follows.
+
 ## Try it
 
 ```sh
@@ -22,7 +26,7 @@ This starts a disposable Emacs with the package and everything it can use:
 TLC/SANY/PlusCal (TLA+ 1.8), Apalache, TLATeX with TeX Live, AUCTeX and the
 tree-sitter grammar. Flymake (SANY and Apalache types), tree-sitter
 highlighting, `tlaplus-dev-mode` and Org Babel are enabled, on top of
-[better-defaults](https://github.com/emacsorphanage/better-defaults) for a
+[better-defaults](https://git.sr.ht/~technomancy/better-defaults) for a
 quiet, conventional interface. Your own Emacs configuration is neither read
 nor touched.
 
@@ -265,6 +269,7 @@ In `tlaplus-mode` (`C-c C-t` also holds every command, see below):
 | `v` | `tlaplus-check-inductive` (Apalache) |
 | `y` | `tlaplus-apalache-typecheck` |
 | `d` | `tlaplus-doctor`: check the installation |
+| `h` | `tlaplus-info`: the manual |
 
 ### What `tlaplus-test-dwim` runs
 

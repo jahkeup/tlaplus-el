@@ -147,6 +147,7 @@
             tlaplus
             apalache
             texlive
+            pkgs.texinfo
             pkgs.gnumake
           ];
 
@@ -304,14 +305,16 @@
 
       checks = forAllSystems (s: {
         # Apalache is in every toolchain, so its tests must not skip.
-        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "test" {
+        test-emacs30 = s.mkCheck "test-emacs30" s.toolchains.emacs30 "info test" {
           extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "apalache";
         };
-        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "test" {
+        test-emacs31 = s.mkCheck "test-emacs31" s.toolchains.emacs31 "info test" {
           extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "apalache";
         };
         compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile" { };
         lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint" { };
+        # The Info manual builds without warnings.
+        info = s.mkCheck "info" s.toolchains.emacs31 "info" { };
         # The disposable session: works, and leaves HOME and TMPDIR clean.
         try = s.pkgs.runCommand "tlaplus-el-try" { } ''
           export HOME=$TMPDIR/home

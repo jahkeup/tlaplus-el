@@ -979,6 +979,28 @@ Its Apalache type annotation, if any, is shown too."
   "Return the outline level of the heading at point."
   (if (looking-at-p "-\\{4,\\}") 1 2))
 
+;;;; Manual
+
+(declare-function Info-find-file "info" (filename &optional noerror no-pop-to-dir))
+
+;;;###autoload
+(defun tlaplus-info (&optional node)
+  "Read the tlaplus.el manual, at NODE (a node name) if given.
+Uses the manual on Info's path, else the one installed beside the
+package (packages not activated by package.el, e.g. from Nix), else
+one built in a checkout (`make info')."
+  (interactive)
+  (require 'info)
+  (let* ((lib (locate-library "tlaplus"))
+         (dir (and lib (file-name-directory lib)))
+         (beside (and dir (expand-file-name "tlaplus.info" dir)))
+         (built (and dir (expand-file-name "doc/tlaplus.info" dir)))
+         (manual (cond ((Info-find-file "tlaplus" t) "tlaplus")
+                       ((and beside (file-exists-p beside)) beside)
+                       ((and built (file-exists-p built)) built)
+                       (t (user-error "The tlaplus manual is not installed; run `make info' in a checkout")))))
+    (info (format "(%s)%s" manual (or node "Top")))))
+
 ;;;; Mode definition
 
 (defvar tlaplus-command-map
@@ -995,6 +1017,7 @@ Its Apalache type annotation, if any, is shown too."
     (define-key map (kbd "v") #'tlaplus-check-inductive)
     (define-key map (kbd "y") #'tlaplus-apalache-typecheck)
     (define-key map (kbd "d") #'tlaplus-doctor)
+    (define-key map (kbd "h") #'tlaplus-info)
     map)
   "Keymap of TLA+ commands, shared by `tlaplus-mode' and `tlaplus-dev-mode'.")
 (fset 'tlaplus-command-map tlaplus-command-map)
@@ -1029,6 +1052,7 @@ Its Apalache type annotation, if any, is shown too."
     ["TLA+ REPL" tlaplus-repl]
     ["Typeset as PDF (TLATeX)" tlaplus-tex-buffer]
     ["Check the installation (doctor)" tlaplus-doctor]
+    ["Manual" tlaplus-info]
     "---"
     ["Flymake (SANY)" flymake-mode
      :style toggle :selected (bound-and-true-p flymake-mode)]

@@ -51,6 +51,7 @@ Files are layered; each file depends only on those listed above it.
 | `tlaplus-auctex.el` | AUCTeX style hook and "TLATeX" command. |
 | `tlaplus-apalache.el` | Apalache: invocation (subcommands, staging), classifier, counterexample report, Snowcat Flymake backend, `tlaplus-apalache-typecheck`, inductive invariants. Its checkers and settings are registered in `tlaplus-backend.el` (functions autoloaded), so naming `apalache` in .dir-locals works before the file loads. |
 | `tlaplus-doctor.el` | `tlaplus-doctor` / `tlaplus-doctor-batch`: runs every registered checker, parser and translator (and TLATeX, Apalache types) on embedded probe specs through the real code paths and reports ok/warn/fail/skip. The user-facing form of the conformance contract. |
+| `doc/tlaplus.texi` | The Info manual (`M-x tlaplus-info`): user-facing reference, kept brief on TLA+ itself and linking to verified upstream documentation. MELPA builds it. `make info` builds it locally, with warnings as errors. |
 | `tlaplus.el` | Package headers (MELPA reads these) and eager requires of the core files. |
 
 Data flow for a check: a buffer gives a list of `tlaplus-model`s
@@ -311,6 +312,20 @@ ERT, or as a Babel result.
   first. It edits and saves a demo file, runs the doctor, then asserts
   `HOME` is still empty and no session directory remains. Test for
   leftovers with an explicit existence check, not a bare `ls` glob.
+
+### The manual
+
+- `doc/tlaplus.texi` is tested against the code
+  (`test/tlaplus-info-test.el`). Every `@findex` and `@vindex` must name
+  something defined, and the keys it lists must be bound. Index new
+  commands and options there when you add them, and update the text when
+  behaviour changes.
+- Check external links before adding them (`curl -sL -o /dev/null -w
+  '%{http_code}'`). Two had moved when the manual was written.
+- MELPA compiles `.texi` into `.info` with a `dir` entry. Nix-provided
+  Emacs does not activate packages, so `tlaplus-info` also looks beside
+  the package, and the try session adds that directory to
+  `Info-directory-list`.
 
 ### Doctor
 
