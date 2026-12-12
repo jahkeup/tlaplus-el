@@ -332,13 +332,15 @@ the `:action` header argument chooses what `C-c C-c` does:
 
 | `:action` | Result |
 |---|---|
-| `check` (default) | Model checks the block with the model given by `:cfg` (a named `tlaplus-cfg` block or a `.cfg` file; default `MODULE.cfg` beside the Org file). `:invariant NAME` checks only that invariant or property, `:checker` and `:args` as for models, `:length N` bounds bounded checkers (Apalache), `:report` is `summary`, `table`, `trace` (the counterexample) or `output`. |
+| `check` (default) | Model checks the block with the model given by `:cfg` (a named `tlaplus-cfg` block or a `.cfg` file; default `MODULE.cfg` beside the Org file). `:invariant NAME` checks only that invariant or property, `:checker` and `:args` as for models, `:length N` bounds bounded checkers (Apalache), `:var Max=10` sets a model constant (strings are TLA+ expressions), `:report` is `summary`, `table`, `trace` (the counterexample) or `output`. |
 | `inductive` | With Apalache, checks that `:invariant` is inductive and, with `:safety`, implies that property. |
 | `parse` | The parser's (SANY's) errors, at the block's own line numbers. |
 | `translate` | The module with its PlusCal algorithm translated (use `:wrap src tlaplus`). |
 | `typeset` | TLATeX's LaTeX (with `:results latex`), or an image with `:results file :file spec.svg` (or `.pdf`). `:kind pcal` / `ppcal` typesets a PlusCal algorithm. |
 
-A block may hold a fragment instead of a module; it is wrapped in a module
+`:var` makes a block a knob. Change the value and re-evaluate, and only
+then does the cached result re-run, because `:var` is part of the cache
+key. A block may hold a fragment instead of a module; it is wrapped in a module
 named by `:module` (default `Spec`) that extends `:extends`. Modules beside
 the Org file can be extended. `:noweb` composes blocks, and a
 `tlaplus-cfg` block with `:spec NAME` checks that spec.

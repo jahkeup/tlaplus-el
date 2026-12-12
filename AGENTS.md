@@ -297,6 +297,14 @@ ERT, or as a Babel result.
   dvisvgm writes `~/.cache/dvisvgm` unless `XDG_CACHE_HOME` is set: tools
   have their own caches, so redirect them. The init turns off backups,
   auto-saves, the auto-save list and lockfiles.
+- The tour (`examples/README.org`) leads with passing results. Steps 1 to 6
+  all pass, and failures appear only in "Finding bugs", announced as
+  expected. Every model in `examples/` passes as shipped (so `C-c + s` is
+  green), and `Transfer.tla` ships translated. Its blocks are named, and
+  `check.el` runs each and asserts the outcome the text promises, so keep
+  the two in step. The tour's blocks run without confirmation prompts
+  (`tlaplus-try--confirm-p`, limited to the demo directory), and
+  `#+startup: indent` nests it visually.
 - `checks.try` runs the session headlessly under an empty `HOME`. Batch
   mode skips init files, so `nix/try/check.el` loads the session's init
   first. It edits and saves a demo file, runs the doctor, then asserts
