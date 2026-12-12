@@ -27,7 +27,8 @@ contribution workflow, style and the backend how-to are in
   conformance suite enforces it.
 - **Reproducible with Nix.** The flake supplies everything needed to test:
   both Emacs versions, package-lint, AUCTeX, the tree-sitter grammar,
-  `tlaplus18`, TeX Live and `tla-rs`.
+  `tlaplus18`, TeX Live, and the pinned alternatives `tla-rs` and
+  `everystate`.
 
 ## Architecture
 
@@ -36,7 +37,7 @@ Files are layered; each file depends only on those listed above it.
 | File | Role |
 |---|---|
 | `tlaplus-core.el` | Customization group; `tlaplus-tool-command` resolves a tool (see the resolution order below); `tlaplus-project-root`; module directories (`tlaplus-library-path`) and the JVM property environment. |
-| `tlaplus-backend.el` | The seam to concrete tools. **Checkers** (`tlaplus-define-checker`: tool, default-argument variable, how module directories are passed, `-metadir` support, classifier, error regexps) and **parsers** (`tlaplus-define-parser`: tool, argument function, library function, stdout or stderr). Also TLC's output format: exit-code table, `tlaplus-tlc-classify`, compilation regexps, `tlaplus-merge-arguments`. Defines `tlc`/`sany` (defaults) and `tla-rs`. |
+| `tlaplus-backend.el` | The seam to concrete tools. **Checkers** (`tlaplus-define-checker`: tool, default-argument variable, how module directories are passed, `-metadir` support, classifier, error regexps) and **parsers** (`tlaplus-define-parser`: tool, argument function, library function, stdout or stderr). Also TLC's output format: exit-code table, `tlaplus-tlc-classify`, compilation regexps, `tlaplus-merge-arguments`. Also PlusCal **translators** (`tlaplus-define-translator`). Defines `tlc`/`sany`/`pcal` (defaults), `tla-rs` (checker, parser) and `everystate` (checker, translator). |
 | `tlaplus-mode.el` | Major mode: syntax, PlusCal-as-code, font-lock, indentation, imenu/xref/eldoc/capf, keymaps (`tlaplus-command-map` is shared). |
 | `tlaplus-cfg-mode.el` | TLC `.cfg` mode, selected via `magic-mode-alist`. Section parser used to derive single-assertion models (`tlaplus-cfg-with-assertion`). `tlaplus-cfg-spec-file` (same name, or a `\* tlaplus-spec:` comment). |
 | `tlaplus-tlc.el` | `tlaplus-model` and `tlaplus-result` structs, invocations, sync (`tlaplus-tlc-run-sync`) and queued async (`tlaplus-tlc-run`) runs in `tlaplus-tlc-mode` (a compilation mode), summaries, rerun, `tlaplus-sany-check`, REPL. |
@@ -277,21 +278,25 @@ nix flake check -L                       # everything, sandboxed, plus the MELPA
 
 ## Integration roadmap: other implementations
 
-As of December 2026 these exist. Most are weeks old, with conformance
-claimed by their authors. Run them through `make conformance` before
-relying on them.
+**Maturity comes first.** An implementation becomes a default only once it
+has a track record: years rather than weeks, more than one maintainer, a
+release cadence you can pin to, and its own conformance testing. Until
+then it is opt-in, labelled experimental, pinned to one release in the
+flake, and every bump goes through `make conformance` deliberately (never
+"latest"). The Java tools in `tlaplus18` stay the defaults and the
+contract. As of December 2026 only TLC itself and Apalache are mature.
 
-| Implementation | Interface | Fit |
+| Implementation | Interface | Status |
 |---|---|---|
-| **tla-rs** (bbcvc, Rust, MIT) | TLC command line, `-library`, TLC exit codes; SANY report via `tla2sany.xml.XMLExporter` | **Integrated** (checker and parser). 22/24 conformance cases; 2 recorded divergences. |
-| **everystate** (mattzcarey, Rust, MIT) | `everystate [TLC options] SPEC`, module path as `-DTLA-Library=a:b` argument, TLC exit codes, `-tool`, `-json`; `everystate pcal` (claims Java translator output byte for byte); `everystate conform` (trace validation); npm/brew/cargo | **Next candidate**: by far the most adopted, follows a recent TLC development build (some precedence differences from 1.8: `UNION S \cup T` is an error). It would also be the first **alternative PlusCal backend**; pcal has no backend seam yet. |
-| **manyan** (soasme, C11, MIT) | TLC-style options, `-DTLA-Library=` argument, TLC exit codes; `-lint` (SANY-like checks, exit 150), `-fmt`; Python/WASM/C library | **Strong candidate.** One C file with no dependencies is trivial to package in Nix. `-lint` is a candidate parser backend if its report follows SANY's format. |
+| **everystate** (mattzcarey, Rust, MIT; 1 month, 1 maintainer, about 1,260 stars, near-daily releases) | `everystate [TLC options] SPEC`; module path as a `-DTLA-Library=a:b` argument; TLC exit codes; `-metadir` accepted and ignored; `everystate pcal` (pcal.trans 1.12); `everystate conform` (trace validation) | **Integrated, experimental**, pinned at 0.4.9 (checker and translator). Matches TLC 1.8 on every checker case. Its translations list `pc` first (pcal.trans 1.12) and check alike. It follows a recent TLC development build, so expect 1.8 differences in new areas (e.g. `UNION S \cup T` is a precedence error). The most likely to mature. |
+| **tla-rs** (bbcvc, Rust, MIT; 5 weeks, 1 maintainer, quiet since 20 Nov) | TLC command line, `-library`, TLC exit codes; SANY report via `tla2sany.xml.XMLExporter` | **Integrated, experimental**, pinned at 0.3.0 (checker and parser). 2 recorded divergences. It proved the backend interface; if everystate matures, this can be dropped. |
+| manyan (soasme, C11) | TLC-style; `-lint` | **Not pursued**: extreme churn (about 1,400 commits and 39 releases in 5 weeks, by one author). Revisit only if it settles and gains maintainers. |
 | **diodor** (enode, Rust, MIT) | `diodor check [TLC options]`, built for TLC v1.8.0 parity, drop-in shim scripts | Candidate: the `check` subcommand goes first in its argument variable (`tlaplus-merge-arguments` keeps non-option words in order). |
 | **tlz** (nevindra, Zig, MIT) | TLC-style flags, TLC exit codes, exit 98 = incomplete (timeout) | Candidate. Its classifier must map 98. Compilation needs Zig. |
 | **tla-mc** (ddalton, Rust, MIT) | TLC-style; exit 2 for errors; modules via `-lib` | Possible: the default classifier already treats 2 as error. |
 | fasttlc (danialhasan) | "Drop-in", built on everystate | Licence unclear; wait. |
 | tlaplusplus (zoratu, Rust, GPL-3.0) | Its own command line | Possible with a custom classifier and arguments. |
-| **Apalache** (apalache-mc, Scala/JVM, Apache-2.0, mature) | `apalache-mc check --config= --inv= --length=N`; symbolic and bounded; needs type annotations | A *different kind* of checker, not a drop-in. Worth a dedicated backend with its own classifier and mapping of invariants/length. Packaged in cosmos.nix, not nixpkgs. |
+| **Apalache** (apalache-mc, Scala/JVM, Apache-2.0; 11 years, 46 contributors) | `parse` (SANY), `typecheck` (Snowcat, `@type:` annotations), `check` (bounded symbolic search with SMT, `--length`, `--inv`, `--init`/`--cinit`, `--config` reads TLC .cfg), `simulate`, `test`; exit 0, 12 counterexample, 75, 120 type error, 150 parse; writes runs to `_apalache-out/` (use `--out-dir`), counterexamples as TLA+ and ITF JSON | **The mature alternative, but a different kind of tool.** A checker backend needs its own argument mapping (`--length`, `--inv`) and classifier (120). Typechecking fits a Flymake parser backend. Counterexample files and the inductive-invariant workflow (two runs, `--length=0` and `--length=1`) would be new commands. Packaged in cosmos.nix, not nixpkgs. |
 | Quint, TLAPS, tla-lean | Other language / proofs / early | Out of scope for checkers. TLAPS could be a "prover" integration later. |
 
 The mechanics of adding one are in CONTRIBUTING.md.

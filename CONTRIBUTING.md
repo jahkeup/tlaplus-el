@@ -97,7 +97,10 @@ only a definition in `tlaplus-backend.el`:
 6. Document it in README.md and in the table in AGENTS.md.
 
 Building and running a third-party implementation runs code we don't
-control. Agents need the user's explicit approval first.
+control. Agents need the user's explicit approval first. Weigh maturity
+(see the roadmap in AGENTS.md) before proposing one. New implementations
+are opt-in and experimental, pinned to one release, and bumped only through
+the conformance suite.
 
 ## Adding a parser
 
@@ -110,9 +113,12 @@ reads. Add the parser to `tlaplus-conformance-parsers`.
 
 ## Other integrations
 
-- **PlusCal** has no backend seam yet. everystate's translator would be the
-  first reason to add one, following the checker pattern (`tlaplus-pcal-command`
-  is the place).
+- **PlusCal translators** are defined with `tlaplus-define-translator`.
+  `:arguments` maps pcal.trans arguments to the tool's, e.g. prepending a
+  subcommand. Add the translator to `tlaplus-conformance-translators`: it must
+  translate the fixtures in `test/fixtures/conformance/pcal` exactly as
+  TLA+ 1.8 does (or record why not), check to the same verdict and states
+  under TLC, and report errors as pcal.trans does.
 - **Org Babel**: new actions or header arguments go in `ob-tlaplus.el`, and
   new header arguments into `org-babel-header-args:tlaplus`.
 - **TLATeX**: anything that runs `tla2tex.TeX` must run it in a temporary

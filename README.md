@@ -78,9 +78,17 @@ defaults are TLC and SANY from TLA+ 1.8. Also provided:
 
 | Name | Kind | Notes |
 |---|---|---|
-| `tla-rs` | checker and parser | [tla-rs](https://github.com/bbcvc/tla-rs), a Rust implementation of TLC's command line, messages and exit codes. Module directories are passed with `-library` (`-I` for parsing). No JVM. |
+| `everystate` | checker and PlusCal translator | [everystate](https://github.com/mattzcarey/everystate) 0.4.9 (Rust, no JVM), TLC's command line and exit codes; matches TLC 1.8 on every conformance case. Its translator follows `pcal.trans` 1.12, which lists `pc` first; the translations check alike. Experimental. |
+| `tla-rs` | checker and parser | [tla-rs](https://github.com/bbcvc/tla-rs) 0.3.0 (Rust, no JVM), TLC's command line and exit codes, SANY-style reports. Two recorded divergences. Experimental. |
 
-Choose with `tlaplus-checker` / `tlaplus-parser` (globally or in
+Both are young, single-maintainer projects. The flake pins one release of
+each, and a bump goes through the conformance suite before it lands. The
+defaults stay the Java tools.
+
+PlusCal translation goes through `tlaplus-pcal-translator` (`pcal`, the
+Java translator, by default; or `everystate`).
+
+Choose with `tlaplus-checker` / `tlaplus-parser` / `tlaplus-pcal-translator` (globally or in
 `.dir-locals.el`), per model with `:checker` in `tlaplus-models`, or per run
 with `C-u` before `tlaplus-test-dwim`, `tlaplus-run-suite`,
 `tlaplus-run-model` or `tlaplus-check-assertion`. The program is looked up
@@ -111,9 +119,12 @@ class, exit status, message and state counts for passing, invariant,
 deadlock, liveness, `Assert`, parse-error, config-error and library-module
 cases, navigable error traces, and SANY's diagnostics. Missing
 implementations are skipped; list them in `TLAPLUS_CONFORMANCE_REQUIRE` to
-fail instead. The flake check `conformance-tla-rs` builds tla-rs from source
-and requires it, and `NIX_SHELL=tla-rs scripts/nix-run make conformance`
-runs the same locally.
+fail instead. The flake checks `conformance-tla-rs` and
+`conformance-everystate` build each from source and require it, and
+`NIX_SHELL=tla-rs scripts/nix-run make conformance` (or
+`NIX_SHELL=everystate`) runs the same locally. PlusCal translators must
+translate the conformance algorithms exactly as TLA+ 1.8 does, check alike
+under TLC, and report errors the same way.
 
 tla-rs 0.3.0 matches TLC 1.8 on every case except two, which are recorded as
 known divergences (expected failures, so a fix upstream shows up as an
