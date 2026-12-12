@@ -322,6 +322,10 @@ installed `tlc`/`tlatex` wrapper.
 
 ## Development
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and how to add a
+checker or parser, and [AGENTS.md](AGENTS.md) for the design and the details
+that are easy to get wrong.
+
 Everything needed (Emacs 31 and 30, package-lint, AUCTeX, the tree-sitter
 grammar, the TLA+ 1.8 tools and TeX Live for TLATeX) comes from the Nix
 flake:

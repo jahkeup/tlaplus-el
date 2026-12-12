@@ -1,0 +1,297 @@
+# AGENTS.md
+
+Guidance for agents (and people) changing tlaplus.el. Read it before the
+code: most of what is below was learned by breaking something. Human
+contribution workflow, style and the backend how-to are in
+[CONTRIBUTING.md](CONTRIBUTING.md); user-facing behaviour is in
+[README.md](README.md).
+
+## Intent
+
+- **Write TLA+ next to the code it specifies, and check it like tests.**
+  Specs, TLC models and implementation buffers share one set of commands
+  (`tlaplus-test-dwim` and friends). Implementation code is wired to
+  models with `tlaplus-model:` comments or `tlaplus-associated-models`.
+  Without wiring, the whole project suite runs.
+- **Extend Emacs; don't replace it.** Use `prog-mode`, `syntax-propertize`,
+  `compilation-mode`, Flymake, `project.el`, xref, eldoc, imenu, capf,
+  `ff-find-other-file`, `prettify-symbols-mode`, treesit, ERT, Org Babel and
+  AUCTeX's own extension points. New UI should be an existing mechanism
+  configured for TLA+.
+- **No dependencies beyond Emacs 30.1.** Org, AUCTeX and ERT are used only
+  from autoloaded, optional files (`ob-tlaplus.el`, `tlaplus-auctex.el`,
+  `tlaplus-ert.el`), and `(require 'tlaplus)` does not load them.
+- **TLA+ 1.8 is the contract.** The behaviour of the Java tools in nixpkgs'
+  `tlaplus18` (TLC 2.18 and SANY) is the reference for every
+  implementation: verdicts, exit codes, messages and error formats. The
+  conformance suite enforces it.
+- **Reproducible with Nix.** The flake supplies everything needed to test:
+  both Emacs versions, package-lint, AUCTeX, the tree-sitter grammar,
+  `tlaplus18`, TeX Live and `tla-rs`.
+
+## Architecture
+
+Files are layered; each file depends only on those listed above it.
+
+| File | Role |
+|---|---|
+| `tlaplus-core.el` | Customization group; `tlaplus-tool-command` resolves a tool (see the resolution order below); `tlaplus-project-root`; module directories (`tlaplus-library-path`) and the JVM property environment. |
+| `tlaplus-backend.el` | The seam to concrete tools. **Checkers** (`tlaplus-define-checker`: tool, default-argument variable, how module directories are passed, `-metadir` support, classifier, error regexps) and **parsers** (`tlaplus-define-parser`: tool, argument function, library function, stdout or stderr). Also TLC's output format: exit-code table, `tlaplus-tlc-classify`, compilation regexps, `tlaplus-merge-arguments`. Defines `tlc`/`sany` (defaults) and `tla-rs`. |
+| `tlaplus-mode.el` | Major mode: syntax, PlusCal-as-code, font-lock, indentation, imenu/xref/eldoc/capf, keymaps (`tlaplus-command-map` is shared). |
+| `tlaplus-cfg-mode.el` | TLC `.cfg` mode, selected via `magic-mode-alist`. Section parser used to derive single-assertion models (`tlaplus-cfg-with-assertion`). `tlaplus-cfg-spec-file` (same name, or a `\* tlaplus-spec:` comment). |
+| `tlaplus-tlc.el` | `tlaplus-model` and `tlaplus-result` structs, invocations, sync (`tlaplus-tlc-run-sync`) and queued async (`tlaplus-tlc-run`) runs in `tlaplus-tlc-mode` (a compilation mode), summaries, rerun, `tlaplus-sany-check`, REPL. |
+| `tlaplus-flymake.el` | Flymake backend through the selected parser; SANY output parser `tlaplus-flymake-parse` (reused by Babel). |
+| `tlaplus-pcal.el` | PlusCal translation in place. |
+| `tlaplus-project.el` | Suite discovery (`project-files`), entries (`tlaplus-models`), wiring (`tlaplus-associated-models`, annotations, `path#Assertion`), `tlaplus-models-for-buffer` (the DWIM order), commands, `tlaplus-dev-mode`, local-value safety predicates. |
+| `tlaplus-ert.el` | `tlaplus-ert-deftest`, suite-as-ERT. |
+| `tlaplus-ts-mode.el` | Tree-sitter variant derived from `tlaplus-mode`, for font-lock, imenu and defuns only. |
+| `tlaplus-tex.el` | TLATeX: style regeneration, `tlaplus-tex-typeset`/`-render`/`-process-file`/`-buffer`. |
+| `ob-tlaplus.el` | Org Babel: actions check/parse/translate/typeset, header arguments, LaTeX export filter. |
+| `tlaplus-auctex.el` | AUCTeX style hook and "TLATeX" command. |
+| `tlaplus.el` | Package headers (MELPA reads these) and eager requires of the core files. |
+
+Data flow for a check: a buffer gives a list of `tlaplus-model`s
+(`tlaplus-models-for-buffer`). Each model is turned into an invocation
+(command plus environment) by its checker, run by `tlaplus-tlc-run`, and
+classified into a `tlaplus-result` by the checker's classifier. The result
+is then reported in the run buffer, to `tlaplus-run-finished-functions`, to
+ERT, or as a Babel result.
+
+## Invariants: do not break these
+
+- **Tool resolution order** (`tlaplus-tool-command`):
+  1. With a Java class: `tlaplus-tools-jar`.
+  2. With a program name: that program on `exec-path`.
+  3. With a class but no program: the Java and jar parsed from an
+     installed tla2tools wrapper script (`tlaplus-wrapper-java-command`).
+  4. `nix shell` on `tlaplus-nix-installable` (Java tools) or on
+     `tlaplus-nix-tool-installables` (others), unless `tlaplus-use-nix`
+     is nil.
+
+  A tool with a nil class never uses the jar or the `tlaplus18` installable.
+- **Classification.** Exit 0 means pass, unless an `Error:` line is present.
+  Exits 10 to 14 are fail (10 assumption, 11 deadlock, 12 safety,
+  13 liveness, 14 `Assert`). Everything else is error. Some older TLC
+  releases exit 0 on violations, so known violation messages still mean
+  fail. The message is the first `Error:` paragraph, joined into one line.
+- **Safety of file-local values.** Anything that chooses which program runs
+  (`tlaplus-tools-jar`, `tlaplus-nix-installable`, `tlaplus-use-nix t`), or
+  what arguments it gets (TLC/pcal arguments, `:args`, `:command`, string
+  metadirs), must not be `:safe`. Registered checker and parser names are
+  safe, because they only select programs the user configured. Model
+  entries are safe only if they consist of `:name`/`:spec`/`:config`/a
+  registered `:checker`. Test new options against `safe-local-variable-p`.
+- **Nothing is written beside the user's files** except what they asked for:
+  translated specs, Babel `:file` results, and the copied `tlatex.sty` for
+  AUCTeX (only if absent). TLC metadirs, TLATeX scratch files, pcal's `.old`
+  and Flymake copies all go to temporary directories, which are removed
+  afterwards, including on error, on kill, and when a run is replaced.
+- **Remote (TRAMP) files.** Temporary files are created with
+  `make-nearby-temp-file`, processes use `:file-handler t`, and paths passed
+  to tools go through `file-local-name`.
+- **Keymaps.** Major-mode bindings use `C-c C-<letter>`. The minor mode uses
+  `tlaplus-dev-mode-prefix` (`C-c +`). Never bind `C-c <letter>`.
+
+## Critical details
+
+### Emacs Lisp traps hit in this code base
+
+- **`syntax-ppss` with a position moves point and may run
+  `syntax-propertize`, which clobbers match data.** Inside search loops this
+  caused infinite loops and wrong matches. Always use `tlaplus--ppss`, which
+  preserves both, and read `match-string` before calling anything that
+  might search.
+- **`split-string` (and most string functions) clobber match data.** Read
+  every group first.
+- **Bind `case-fold-search` to nil** in every keyword search. Otherwise `IN`
+  matches the `in` of `\in` and of comments. The entry points
+  (`tlaplus-calculate-indentation`, `tlaplus-definitions`,
+  `tlaplus-syntax-propertize`, ...) bind it.
+- **rx `space` and `\s-` depend on the current syntax table.** In TLA+
+  buffers newline has comment-end syntax, so they don't match it. Use
+  explicit sets like `(in " \t\n")`.
+- **Write rx character sets as `(in ...)`, not `(any ...)`.** package-lint
+  mistakes `(any ...)` for the Emacs 31 function `any` and demands
+  `(emacs "31.1")`.
+- **`process-file` and `call-process` run in the current buffer's
+  `default-directory`.** A reused hidden output buffer keeps the directory of
+  whoever created it. Set `default-directory` *inside*
+  `with-current-buffer`.
+- **Code inside `with-temp-buffer` runs in that buffer.** Look up Org named
+  blocks, buffer-local settings and so on before entering it (an Org Babel
+  `:cfg` bug).
+- **Faces without variables** (`font-lock-number-face`,
+  `font-lock-operator-face`, `font-lock-variable-use-face`, ...) must be
+  quoted in font-lock keywords.
+- **`defcustom` in files without a `defgroup` needs `:group 'tlaplus`.**
+- **Stale `.elc` files shadow sources.** The Makefile sets
+  `load-prefer-newer`. Run `make clean` before ad-hoc `emacs -batch -L .`
+  runs.
+
+### TLA+ syntax in Emacs
+
+- Block comments `(* *)` nest through the syntax table (`(` `1n`, `*` `23n`,
+  `)` `4n`). `\*` line comments are style b, marked by `syntax-propertize`
+  because the syntax table can't express two comment starters sharing `*`.
+  `\` has escape syntax, which is harmless for `\in` and similar.
+- PlusCal algorithms live inside `(* --algorithm ... *)` (P- or C-syntax).
+  The opening and closing delimiters get punctuation syntax, so the body is
+  code. An edit lines away can create or remove an algorithm, so
+  `tlaplus--syntax-propertize-extend-region` moves the start back to a
+  block's opener or to a stale neutralised `(*`. Typing incrementally
+  differs from inserting at once; test both.
+- Text after the last `====` is a comment (a generic comment fence).
+- Indentation is heuristic and tested for fixed points: re-indenting the
+  fixtures must change nothing. Junction lists align on the nearest same
+  bullet. `THEN`/`ELSE` align with `IF`, `IN` with `LET`, `[]` with
+  CASE + 2. Searches stop at the enclosing top-level definition.
+- Prettify-symbols composes `/\` (2 characters) into 1 glyph, so it
+  visually misaligns junction lists. It is off by default.
+
+### The TLA+ tools
+
+- **nixpkgs `tlaplus18` programs:** `tlc`, `tlasany`, `pcal`, `tlatex`,
+  `tlarepl`. Each is a bash script whose last line is
+  `exec "<java>" <opts> -cp <jar> <class> "$@"`; `tlaplus--wrapper-re`
+  depends on that shape. There is no wrapper for `tla2tex.TeX`.
+- **TLC** leaves `states/` and `*_TTrace_*` files beside the spec unless
+  given `-metadir` (a temporary directory) and `-noGenerateSpecTE`. An
+  absolute `-config` path works. TLC lets a repeated option's last
+  occurrence win; other implementations reject repeats, so model
+  arguments replace defaults through `tlaplus-merge-arguments`.
+- **SANY exits 0 on semantic errors.** Diagnostics come from parsing the
+  output (`tlaplus-flymake-parse`). It also reports the same error more than
+  once (deduplicated), and reports errors of imported modules against those
+  modules.
+- **The module path** reaches the Java tools only as the JVM property
+  `-DTLA-Library`. The wrappers don't forward JVM options, so it goes
+  through `JAVA_TOOL_OPTIONS`; the resulting "Picked up ..." line on stderr
+  is harmless. Other implementations take flags (`tla-rs -library`, `-I` for
+  its exporter; `everystate`/`manyan` `-DTLA-Library=` as an argument).
+- **Flymake** checks a temporary copy named `<Module>.tla` (SANY requires
+  the file name to match the module) with the original directory on the
+  module path. The command is built in the buffer's own directory *before*
+  switching to the temporary one. A separate stderr pipe can still hold
+  output when the sentinel runs, so it is drained.
+- **pcal** writes a `.cfg` (always pass `-nocfg` unless asked) and a `.old`
+  backup (deleted).
+- **Compilation buffers:** each model's output starts with
+  `tlaplus: Entering directory '<dir>'`, so `next-error` resolves
+  `Module.tla` per model. The location regexp uses `(N "%s.tla")` for the
+  module name. Trace states (`State N: <...>`) are warning-level, because
+  info-level is below `compilation-skip-threshold` and `next-error` would
+  skip them.
+
+### TLATeX
+
+- `tla2tex.TLA` (`tlatex`) typesets a whole module as a document.
+  `tla2tex.TeX` replaces or adds a `tlatex` environment after each
+  `tla`/`pcal`/`ppcal` environment of a LaTeX file, so re-running it is
+  idempotent. It has no `-shade` option. It writes `<file>.old` and
+  `tlatex.*` scratch files into its working directory, so always run it in a
+  temporary directory.
+- Both run LaTeX themselves for alignment, and **the alignment pass needs
+  `tlatex.sty` on TeX's search path** (`TEXINPUTS`). The style exists only
+  inside the jar, with CRLF line endings. `tlaplus-tex-style-file`
+  regenerates it from the text TLATeX inlines into stand-alone output,
+  between `\usepackage{latexsym}` and `\begin{document}`, and verified it
+  byte-identical apart from line endings.
+- Images: `standalone` class in a minipage, then `latex` + `dvisvgm
+  --no-fonts --exact-bbox` for SVG or `pdflatex` for PDF. LaTeX exports
+  can't include SVG.
+- Org LaTeX exports get the style inlined by
+  `tlaplus-ob-latex-inline-style` (ending with `\makeatother`), unless the
+  document already loads `tlatex`.
+
+### Org Babel
+
+- Results are plain Babel results, so `:cache` works with no special
+  support. Exports reuse cached results.
+- `:file` needs `file` in `:results`. The execute function writes the file
+  and returns nil, and Babel inserts the link.
+- Fragments are wrapped in a module. Report positions minus
+  `tlaplus-ob--wrapped-lines`.
+- A `tlaplus-cfg` block without `:spec` is data. Evaluating it returns nil,
+  so `org-babel-execute-buffer` doesn't fail on it.
+- The `tla` → `tlaplus-mode` entry in `org-src-lang-modes` exists only once
+  `ob-tlaplus` is loaded.
+
+### AUCTeX
+
+- Setup runs from `LaTeX-mode-hook` (autoloaded `add-hook`). package-lint
+  discourages `with-eval-after-load` in packages. AUCTeX runs the hook
+  before it applies a document's styles, so the style hook is in place for
+  `\usepackage{tlatex}`. Setup must stay idempotent.
+- The `tla`/`pcal`/`ppcal` environments are verbatim
+  (`LaTeX-verbatim-environments-local`), so AUCTeX does not treat TLA+ as
+  LaTeX.
+
+### Tree-sitter
+
+- Queries are compiled when the mode starts (`tlaplus-ts-font-lock-settings`
+  is a function), so loading the file without the grammar is harmless. Node
+  names must exist in the grammar version in nixpkgs (tree-sitter-tlaplus
+  1.5.0); an unknown node signals at mode start. Check names with
+  `treesit-query-compile`. The grammar parses PlusCal inside block comments,
+  so only `block_comment_text` gets comment face.
+- `emacs -Q` skips the site files that register grammars, so tests read
+  `TLAPLUS_TREESIT_DIR`.
+
+## Verifying changes
+
+```sh
+scripts/nix-run                          # make check: compile (warnings are errors), checkdoc, package-lint, ERT on Emacs 31
+NIX_SHELL=emacs30 scripts/nix-run        # the same on Emacs 30, the floor
+NIX_SHELL=tla-rs scripts/nix-run make conformance   # implementations against TLA+ 1.8
+nix flake check -L                       # everything, sandboxed, plus the MELPA-style build
+```
+
+- Tests that need tools (TLC, SANY, TeX, dvisvgm, AUCTeX, grammar, tla-rs)
+  skip when they are missing. Outside the Nix shell a "green" run may test
+  little, so read the skip list. `TLAPLUS_CONFORMANCE_REQUIRE="tlc sany
+  tla-rs"` turns missing implementations into failures.
+- `make` uses `EMACS`, which may be inherited from an enclosing Emacs. The
+  flake shells set it explicitly.
+- Never leave files in `test/fixtures`; several tests assert this.
+
+## Working conventions
+
+- **Branches.** Work on a branch and fast-forward `main` when every check
+  passes. There is no remote yet; if one appears, keep the branch current
+  with it.
+- **Commits.** Conventional, small and coherent: `feat(scope):`,
+  `fix(scope):`, `test(...)`, `build(nix)`, `docs`, `refactor`. Explain *why*
+  in the body, especially for bugs, describing how they show up. Each
+  commit should compile.
+- **Third-party implementations are untrusted code.** Building or running a
+  new one (for conformance) needs the user's explicit approval. Reading
+  their documentation is fine.
+- **Recording expectations.** Record them from `tlaplus18` (sanitize paths,
+  pids and seeds in recorded output). Don't weaken a conformance assertion
+  to fit an implementation. Either the difference is inessential (as with
+  the wording of liveness messages, accepted in both forms), or it goes into
+  `tlaplus-conformance-known-divergences` with the reason.
+- **This host's shell** (zsh) has broken `make` and `diff` functions,
+  `noclobber` (use `>|`) and `nomatch` (an unmatched glob aborts a `&&`
+  chain). Use `/usr/bin/make`, or `scripts/nix-run`, which uses bash.
+
+## Integration roadmap: other implementations
+
+As of December 2026 these exist. Most are weeks old, with conformance
+claimed by their authors. Run them through `make conformance` before
+relying on them.
+
+| Implementation | Interface | Fit |
+|---|---|---|
+| **tla-rs** (bbcvc, Rust, MIT) | TLC command line, `-library`, TLC exit codes; SANY report via `tla2sany.xml.XMLExporter` | **Integrated** (checker and parser). 22/24 conformance cases; 2 recorded divergences. |
+| **everystate** (mattzcarey, Rust, MIT) | `everystate [TLC options] SPEC`, module path as `-DTLA-Library=a:b` argument, TLC exit codes, `-tool`, `-json`; `everystate pcal` (claims Java translator output byte for byte); `everystate conform` (trace validation); npm/brew/cargo | **Next candidate**: by far the most adopted, follows a recent TLC development build (some precedence differences from 1.8: `UNION S \cup T` is an error). It would also be the first **alternative PlusCal backend**; pcal has no backend seam yet. |
+| **manyan** (soasme, C11, MIT) | TLC-style options, `-DTLA-Library=` argument, TLC exit codes; `-lint` (SANY-like checks, exit 150), `-fmt`; Python/WASM/C library | **Strong candidate.** One C file with no dependencies is trivial to package in Nix. `-lint` is a candidate parser backend if its report follows SANY's format. |
+| **diodor** (enode, Rust, MIT) | `diodor check [TLC options]`, built for TLC v1.8.0 parity, drop-in shim scripts | Candidate: the `check` subcommand goes first in its argument variable (`tlaplus-merge-arguments` keeps non-option words in order). |
+| **tlz** (nevindra, Zig, MIT) | TLC-style flags, TLC exit codes, exit 98 = incomplete (timeout) | Candidate. Its classifier must map 98. Compilation needs Zig. |
+| **tla-mc** (ddalton, Rust, MIT) | TLC-style; exit 2 for errors; modules via `-lib` | Possible: the default classifier already treats 2 as error. |
+| fasttlc (danialhasan) | "Drop-in", built on everystate | Licence unclear; wait. |
+| tlaplusplus (zoratu, Rust, GPL-3.0) | Its own command line | Possible with a custom classifier and arguments. |
+| **Apalache** (apalache-mc, Scala/JVM, Apache-2.0, mature) | `apalache-mc check --config= --inv= --length=N`; symbolic and bounded; needs type annotations | A *different kind* of checker, not a drop-in. Worth a dedicated backend with its own classifier and mapping of invariants/length. Packaged in cosmos.nix, not nixpkgs. |
+| Quint, TLAPS, tla-lean | Other language / proofs / early | Out of scope for checkers. TLAPS could be a "prover" integration later. |
+
+The mechanics of adding one are in CONTRIBUTING.md.

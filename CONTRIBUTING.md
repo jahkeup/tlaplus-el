@@ -1,0 +1,138 @@
+# Contributing to tlaplus.el
+
+Thanks for helping. This file covers the workflow. Read
+[AGENTS.md](AGENTS.md) too: it explains the design and lists the traps
+that this code base has already fallen into.
+
+## Setting up
+
+Everything comes from the Nix flake, so no global installs are needed:
+
+```sh
+scripts/nix-run make check               # Emacs 31: compile, checkdoc, package-lint, ERT
+NIX_SHELL=emacs30 scripts/nix-run make check
+NIX_SHELL=tla-rs scripts/nix-run make conformance
+nix flake check -L                       # all of the above, sandboxed, plus a MELPA-style build
+```
+
+The dev shells provide Emacs (31 and 30), package-lint, AUCTeX, the
+tree-sitter grammar (`TLAPLUS_TREESIT_DIR`), the TLA+ 1.8 tools
+(`tlaplus18`), TeX Live with `dvisvgm` and `standalone`, and, in the `tla-rs`
+shell, tla-rs.
+
+Without Nix, `make check` works with any Emacs 30+ on `PATH`. Tests whose
+tools are missing are skipped, so check the list of skipped tests before
+trusting a green run.
+
+## Changes
+
+- **Emacs 30.1 is the floor.** Don't use newer functions without a
+  fallback; package-lint checks this. Write rx sets as `(in ...)`, since
+  package-lint reads `(any ...)` as the Emacs 31 function.
+- **No new dependencies.** Optional integrations go in their own autoloaded
+  files and must not load the package they integrate with until the user
+  does.
+- **Naming.** Everything is prefixed `tlaplus-`, and internal names use
+  `tlaplus--`. The only exceptions are names that Org Babel dictates
+  (`org-babel-execute:tlaplus`, ...).
+- `lexical-binding: t`. Docstrings pass checkdoc, and the compile treats
+  warnings as errors.
+- **Prefer existing Emacs mechanisms** (compilation-mode, Flymake,
+  `project.el`, Babel, AUCTeX hooks) to new UI.
+- **Check local-variable safety.** A new option that chooses programs or
+  their arguments must not be `:safe`. Add a `safe-local-variable-p` test.
+- **Leave the user's tree clean.** Scratch files go to temporary
+  directories that are removed even on error.
+
+## Tests
+
+- ERT, one file per source file in `test/`, plus
+  `test/tlaplus-conformance-test.el`. Shared helpers are in
+  `test/tlaplus-test-helper.el`: temporary directories, tool-availability
+  predicates, a private TLATeX style cache.
+- Test the failure modes as well as the happy path: missing tools,
+  unknown names, remote paths where practical, killed runs.
+- **Stand-ins.** For pipeline tests, a shell script on `exec-path` can
+  replay recorded output (`tlaplus-backend-test-with-programs` in
+  `test/tlaplus-backend-test.el`). Make
+  it as strict about argument order as the real tool; a lenient stand-in
+  hid a real bug once.
+- **Recorded output.** Fixtures in `test/fixtures/output` (TLC) and
+  `test/fixtures/sany` were recorded from `tlaplus18`. When re-recording,
+  replace absolute paths, pids and seeds as the existing files do.
+- **Indentation.** Indentation tests are fixed points: write the expected
+  layout, and the test strips and re-indents it.
+- Tests must not leave files in `test/fixtures`.
+
+## Adding a model checker
+
+A checker that follows TLC's command line, messages and exit codes needs
+only a definition in `tlaplus-backend.el`:
+
+1. Add the program to `tlaplus-tool-programs` with a nil Java class, e.g.
+   `(everystate "everystate" nil)`.
+2. Add a `defcustom` for its default arguments, e.g. `("-workers" "auto")`.
+   Remember that model `:args` replace options with the same name rather
+   than adding to them.
+3. Define it with `tlaplus-define-checker`:
+   - `:library` says how module directories are passed:
+     `#'tlaplus-library-java-property` (the JVM property, the default),
+     `(tlaplus-library-flag "-library")` (one flag per directory), or a
+     function returning `(:args ARGS :env ENV)`, for instance a single
+     `-DTLA-Library=a:b` argument;
+   - `:metadir` says whether it takes `-metadir`;
+   - `:classify` replaces the default classifier if its exit codes or
+     messages differ (for example tlz's exit 98, "incomplete");
+   - `:error-regexps` adds compilation regexps if its locations aren't TLC's.
+4. Package it in `flake.nix`, built from pinned source (fixed `hash` and
+   `cargoHash` or equivalent), and add a shell and a check that run
+   `make conformance` with `TLAPLUS_CONFORMANCE_REQUIRE` naming it.
+5. Add it to `tlaplus-conformance-checkers` and run the suite. Fix our side
+   when the failure is ours. Otherwise record each real difference in
+   `tlaplus-conformance-known-divergences` with the reason; those tests are
+   expected failures, so an upstream fix shows up as an unexpected pass.
+   Only relax an assertion for an inessential difference that keeps the
+   verdict, exit status, counts and trace (for example the property-naming
+   wording of liveness errors), and say why in a comment.
+6. Document it in README.md and in the table in AGENTS.md.
+
+Building and running a third-party implementation runs code we don't
+control. Agents need the user's explicit approval first.
+
+## Adding a parser
+
+Define it with `tlaplus-define-parser`. `:arguments` receives the file and
+the library arguments, and must place them itself, because some tools pick
+their mode from the first argument. `:stream` is `stderr` when standard
+error holds the report and standard output holds something else, such as
+XML. The report must use SANY's format, which `tlaplus-flymake-parse`
+reads. Add the parser to `tlaplus-conformance-parsers`.
+
+## Other integrations
+
+- **PlusCal** has no backend seam yet. everystate's translator would be the
+  first reason to add one, following the checker pattern (`tlaplus-pcal-command`
+  is the place).
+- **Org Babel**: new actions or header arguments go in `ob-tlaplus.el`, and
+  new header arguments into `org-babel-header-args:tlaplus`.
+- **TLATeX**: anything that runs `tla2tex.TeX` must run it in a temporary
+  directory, with the style on `TEXINPUTS`.
+
+## Commits and branches
+
+- Use Conventional Commits with a scope, e.g. `feat(backend): ...`,
+  `fix(flymake): ...`, `test(conformance): ...`, `build(nix): ...`,
+  `docs: ...`. The subject is imperative and at most 72 characters. The
+  body says why, and for bugs how they show up.
+- One logical change per commit, and each commit compiles. Put tests in
+  the same commit as the change when you can.
+- Work on a branch and fast-forward `main` once `nix flake check` passes.
+
+## Releasing (MELPA)
+
+- The version is in `tlaplus.el` (`Version:` header) and in `flake.nix`.
+- `recipes/tlaplus` uses MELPA's default file selection. `test/` and the
+  Markdown files stay out; `checks.melpa` builds the package exactly that
+  way.
+- The `Package-Requires` line in `tlaplus.el` is the only dependency
+  declaration: `((emacs "30.1"))`.
