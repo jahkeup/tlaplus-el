@@ -118,27 +118,18 @@ plugged in and are tested against TLC's behaviour.
 @section Installation
 
 @cindex installation
-The package is on MELPA as @code{tlaplus} and needs Emacs 30.1 or
-newer.  A typical configuration:
-
-@lisp
-(use-package tlaplus
-  :ensure t
-  :hook ((tlaplus-mode . tlaplus-flymake-setup)
-         (tlaplus-mode . tlaplus-apalache-flymake-setup)
-         (hack-local-variables . tlaplus-dev-mode-maybe)))
-@end lisp
-
 @cindex installing from source
 @cindex recipe
-To install from source, use the same recipe MELPA uses:
+Install the package from its Git repository with your package
+manager.  Emacs 30.1 or newer is required.  The recipe, in MELPA's
+format:
 
 @lisp
 (tlaplus :fetcher github :repo "jahkeup/tlaplus-el")
 @end lisp
 
 @noindent
-with your package manager, for example:
+For example:
 
 @lisp
 ;; straight.el
@@ -155,6 +146,15 @@ with your package manager, for example:
 ;; Emacs 30's built-in package-vc
 (use-package tlaplus
   :vc (:url "https://github.com/jahkeup/tlaplus-el.git"))
+@end lisp
+
+Then enable checking as you type (@pxref{As you type}), and the
+implementation-code commands in wired-up buffers (@pxref{Projects}):
+
+@lisp
+(add-hook 'tlaplus-mode-hook #'tlaplus-flymake-setup)
+(add-hook 'tlaplus-mode-hook #'tlaplus-apalache-flymake-setup) ; with Apalache
+(add-hook 'hack-local-variables-hook #'tlaplus-dev-mode-maybe)
 @end lisp
 
 Everything is autoloaded: @file{.tla} files open in

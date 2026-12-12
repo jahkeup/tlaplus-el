@@ -61,23 +61,15 @@ none beside them. `TLAPLUS_TRY_KEEP=1` keeps the directory for inspection.
 
 ## Installation
 
-From MELPA:
-
-```elisp
-(use-package tlaplus
-  :ensure t
-  :hook ((tlaplus-mode . tlaplus-flymake-setup)
-         (hack-local-variables . tlaplus-dev-mode-maybe)))
-```
-
-From source, with the same recipe MELPA uses
+Install from the Git repository with your package manager. Emacs 30.1 or
+newer is required. The recipe, in MELPA's format
 ([recipes/tlaplus](recipes/tlaplus)):
 
 ```elisp
 (tlaplus :fetcher github :repo "jahkeup/tlaplus-el")
 ```
 
-In your package manager:
+For example:
 
 ```elisp
 ;; straight.el
@@ -94,6 +86,15 @@ In your package manager:
 ;; Emacs 30's built-in package-vc
 (use-package tlaplus
   :vc (:url "https://github.com/jahkeup/tlaplus-el.git"))
+```
+
+Then enable checking as you type, and the implementation-code commands in
+wired-up buffers:
+
+```elisp
+(add-hook 'tlaplus-mode-hook #'tlaplus-flymake-setup)
+(add-hook 'tlaplus-mode-hook #'tlaplus-apalache-flymake-setup) ; with Apalache
+(add-hook 'hack-local-variables-hook #'tlaplus-dev-mode-maybe)
 ```
 
 ### The TLA+ tools
