@@ -108,6 +108,32 @@ import should carry the diagnostic."
           (push d result)))
       (nreverse result))))
 
+;;;; Synchronous runs
+
+(defun tlaplus-parser-run-sync (parser file &optional extra-dirs)
+  "Run PARSER on FILE synchronously in FILE's directory.
+EXTRA-DIRS are module directories besides `tlaplus-library-path'.
+Return (EXIT-CODE . REPORT), the report being the stream PARSER writes
+it to."
+  (let* ((dir (file-name-directory (expand-file-name file)))
+         (default-directory dir)
+         (invocation (tlaplus-parser-invocation parser (file-name-nondirectory file)
+                                                dir extra-dirs))
+         (stderr-p (eq (tlaplus-parser-stream parser) 'stderr))
+         (stderr (and stderr-p (make-temp-file "tlaplus-parse-stderr-"))))
+    (unwind-protect
+        (with-temp-buffer
+          (setq default-directory dir)
+          (let* ((process-environment (cdr invocation))
+                 (code (apply #'process-file (car (car invocation)) nil
+                              (if stderr-p (list nil stderr) t)
+                              nil (cdr (car invocation)))))
+            (cons code
+                  (if stderr-p
+                      (with-temp-buffer (insert-file-contents stderr) (buffer-string))
+                    (buffer-string)))))
+      (when stderr (delete-file stderr)))))
+
 ;;;; Backend
 
 (defun tlaplus-flymake--region (line col end-line end-col)

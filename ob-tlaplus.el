@@ -280,26 +280,7 @@ summary line per check."
 PARAMS are the block's header arguments (:module, :extends, :report)."
   (tlaplus-ob--with-module spec body params
     (let* ((module (file-name-base spec))
-           (dir (file-name-directory spec))
-           (parser (tlaplus-parser-get))
-           (invocation (let ((default-directory dir))
-                         (tlaplus-parser-invocation parser (file-name-nondirectory spec)
-                                                    dir)))
-           (stderr (make-temp-file "tlaplus-ob-stderr-"))
-           (output
-            (unwind-protect
-                (with-temp-buffer
-                  (setq default-directory dir)
-                  (let ((process-environment (cdr invocation)))
-                    (apply #'process-file (car (car invocation)) nil
-                           (if (eq (tlaplus-parser-stream parser) 'stderr)
-                               (list nil stderr)
-                             t)
-                           nil (cdr (car invocation))))
-                  (if (eq (tlaplus-parser-stream parser) 'stderr)
-                      (with-temp-buffer (insert-file-contents stderr) (buffer-string))
-                    (buffer-string)))
-              (delete-file stderr)))
+           (output (cdr (tlaplus-parser-run-sync (tlaplus-parser-get) spec)))
            ;; Report positions in the block, not in the wrapping module.
            (offset (tlaplus-ob--wrapped-lines body params))
            (diags (mapcar (lambda (d)
