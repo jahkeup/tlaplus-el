@@ -19,12 +19,22 @@
 (require 'tlaplus-tlc)
 (require 'tlaplus-mode)
 (require 'tlaplus-flymake)
+(require 'tlaplus-pcal)
 
-(defconst tlaplus-conformance-checkers '(tlc tla-rs)
+(defconst tlaplus-conformance-checkers '(tlc tla-rs everystate)
   "Checkers held to the TLA+ 1.8 contract.")
 
 (defconst tlaplus-conformance-parsers '(sany tla-rs)
   "Parsers held to SANY's reporting.")
+
+(defconst tlaplus-conformance-translators '(pcal everystate)
+  "PlusCal translators held to pcal.trans of TLA+ 1.8.")
+
+(defconst tlaplus-conformance-translations
+  ;; (MODULE DISTINCT): the distinct states TLC finds in the translation
+  ;; made by TLA+ 1.8's translator, with pcal/MODULE.cfg.
+  '((Euclid 94) (Inc 13))
+  "PlusCal algorithms of the translator cases.")
 
 (defconst tlaplus-conformance-dir (tlaplus-test-fixture "conformance")
   "Fixtures for the conformance cases.")
@@ -50,6 +60,10 @@
 (defconst tlaplus-conformance-known-divergences
   '(((tla-rs . config)
      . "tla-rs 0.3.0 exits 75 (evaluation failed) for an undefined invariant in the configuration; TLC 1.8 exits 151, as tla-rs documents")
+    ((translator-everystate . Euclid-text)
+     . "everystate follows pcal.trans 1.12, which lists pc first in VARIABLES and vars; TLA+ 1.8 ships 1.11.  The translations check alike (see -equivalent)")
+    ((translator-everystate . Inc-text)
+     . "everystate follows pcal.trans 1.12, which lists pc first in VARIABLES and vars")
     ((parser-tla-rs . parse-error)
      . "tla-rs 0.3.0 reports \"syntax error at line 1, column 1\" for an unclosed parenthesis; SANY reports Encountered \"====\" at line 6, column 1"))
   "Known differences from TLA+ 1.8, as ((IMPLEMENTATION . CASE) . REASON).
@@ -208,6 +222,113 @@ instead of skipping it, so CI cannot pass by not testing."
             (should (null (tlaplus-conformance--parse ',parser "Live.tla"))))))))
 
 (tlaplus-conformance--define-parser-tests)
+
+;;;; PlusCal translators
+
+(defun tlaplus-conformance--translate (translator source)
+  "Translate SOURCE (module text) with TRANSLATOR in a temporary directory.
+Return (EXIT-CODE OUTPUT TRANSLATED-TEXT)."
+  (let ((tool (tlaplus-translator-tool (tlaplus-translator-get translator))))
+    (unless (tlaplus-conformance--available-p tool)
+      (ert-skip (format "%s is not installed" translator))))
+  (tlaplus-test-with-temp-dir dir
+    (let* ((module (and (string-match "MODULE \\([A-Za-z0-9_]+\\)" source)
+                        (match-string 1 source)))
+           (file (expand-file-name (concat module ".tla") dir))
+           (tlaplus-use-nix nil)
+           (default-directory dir))
+      (write-region source nil file nil 'silent)
+      (let* ((cmd (tlaplus-pcal-command file translator))
+             (code nil)
+             (output (with-temp-buffer
+                       (setq default-directory dir)
+                       (setq code (apply #'process-file (car cmd) nil t nil (cdr cmd)))
+                       (buffer-string))))
+        (list code output (with-temp-buffer (insert-file-contents file)
+                                            (buffer-string)))))))
+
+(defun tlaplus-conformance--fixture-text (file)
+  "Return the text of FILE under the pcal conformance fixtures."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name file (expand-file-name "pcal" tlaplus-conformance-dir)))
+    (buffer-string)))
+
+(defun tlaplus-conformance--translator-text-test (translator module)
+  "Return the exact-text test of TRANSLATOR on MODULE."
+  (let ((impl (intern (format "translator-%s" translator))))
+    `(ert-deftest ,(intern (format "tlaplus-conformance/%s/%s-text" impl module)) ()
+       ,(format "%s translates %s exactly as TLA+ 1.8's translator." translator module)
+       :tags '(tlaplus-conformance)
+       :expected-result ,(tlaplus-conformance--expected impl (intern (format "%s-text" module)))
+       (pcase-let ((`(,code ,output ,text)
+                    (tlaplus-conformance--translate
+                     ',translator (tlaplus-conformance--fixture-text ,(format "%s.tla" module)))))
+         (ert-info (output :prefix "output: ")
+           (should (eql code 0))
+           (should (equal text (tlaplus-conformance--fixture-text
+                                ,(format "expected/%s.tla" module)))))))))
+
+(defun tlaplus-conformance--check-translation (text module)
+  "Check the translated TEXT of MODULE with TLC; return the result."
+  (tlaplus-test-with-temp-dir dir
+    (let ((spec (expand-file-name (format "%s.tla" module) dir))
+          (tlaplus-use-nix nil))
+      (write-region text nil spec nil 'silent)
+      (tlaplus-tlc-run-sync
+       (tlaplus-model-create
+        :spec spec
+        :config (expand-file-name (format "pcal/%s.cfg" module) tlaplus-conformance-dir)
+        :arguments '("-workers" "1"))
+       'tlc))))
+
+(defun tlaplus-conformance--translator-equivalence-test (translator module distinct)
+  "Return the test that TRANSLATOR's MODULE checks to DISTINCT states."
+  (let ((impl (intern (format "translator-%s" translator))))
+    `(ert-deftest ,(intern (format "tlaplus-conformance/%s/%s-equivalent" impl module)) ()
+       ,(format "%s's translation of %s checks like TLA+ 1.8's." translator module)
+       :tags '(tlaplus-conformance)
+       (unless (tlaplus-conformance--available-p 'tlc)
+         (ert-skip "TLC is not installed"))
+       (pcase-let ((`(,code ,_ ,text)
+                    (tlaplus-conformance--translate
+                     ',translator (tlaplus-conformance--fixture-text ,(format "%s.tla" module)))))
+         (should (eql code 0))
+         (let ((result (tlaplus-conformance--check-translation text ',module)))
+           (should (eq (tlaplus-result-status result) 'pass))
+           (should (eql (tlaplus-result-distinct result) ,distinct)))))))
+
+(defun tlaplus-conformance--translator-error-test (translator)
+  "Return the test that TRANSLATOR reports errors as pcal.trans does."
+  (let ((impl (intern (format "translator-%s" translator))))
+    `(ert-deftest ,(intern (format "tlaplus-conformance/%s/error" impl)) ()
+       ,(format "%s reports translation errors as TLA+ 1.8's translator." translator)
+       :tags '(tlaplus-conformance)
+       (pcase-let ((`(,code ,output ,_)
+                    (tlaplus-conformance--translate
+                     ',translator
+                     (replace-regexp-in-string
+                      "Sub: u := u - v;" "u := ;"
+                      (tlaplus-conformance--fixture-text "Euclid.tla") t t))))
+         (should-not (eql code 0))
+         (should (equal (tlaplus-pcal-parse-error output)
+                        '("Empty right-hand side of assignment at" 13 15)))))))
+
+(defmacro tlaplus-conformance--define-translator-tests ()
+  "Define the translator tests for every translator."
+  `(progn
+     ,@(mapcan
+        (lambda (translator)
+          (append
+           (mapcan (lambda (case)
+                     (list (tlaplus-conformance--translator-text-test
+                            translator (car case))
+                           (tlaplus-conformance--translator-equivalence-test
+                            translator (car case) (cadr case))))
+                   tlaplus-conformance-translations)
+           (list (tlaplus-conformance--translator-error-test translator))))
+        tlaplus-conformance-translators)))
+
+(tlaplus-conformance--define-translator-tests)
 
 (provide 'tlaplus-conformance-test)
 ;;; tlaplus-conformance-test.el ends here
