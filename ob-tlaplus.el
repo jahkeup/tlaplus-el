@@ -18,13 +18,16 @@
 ;;   parse      report the parser's (SANY's) errors
 ;;   translate  return the module with its PlusCal algorithm translated
 ;;   typeset    typeset it with TLATeX: LaTeX, or an image with :file
+;;   inductive  check with Apalache that :invariant is inductive (and
+;;              implies :safety, if given)
 ;;
 ;; A block holds a whole module or a fragment; fragments are wrapped in
 ;; a module named by :module (default "Spec"), extending :extends.
 ;; Checking takes the model from :cfg, which names a tlaplus-cfg block
 ;; or a .cfg file (default: MODULE.cfg next to the Org file), and
 ;; accepts :invariant (check only that invariant or property), :checker,
-;; :args and :report (summary, table, trace or output).  tlaplus-cfg
+;; :args, :length (the bound of bounded checkers such as Apalache) and
+;; :report (summary, table, trace or output).  tlaplus-cfg
 ;; blocks can be evaluated too, given the spec with :spec.
 ;;
 ;;   #+name: counter-model
@@ -61,6 +64,8 @@
 (require 'tlaplus-pcal)
 (require 'tlaplus-tex)
 
+(declare-function tlaplus-inductive-models "tlaplus-apalache")
+
 (defvar org-babel-default-header-args:tlaplus '((:action . "check"))
   "Default header arguments of tlaplus blocks.")
 
@@ -71,8 +76,9 @@
   "Default header arguments of tlaplus-cfg blocks.")
 
 (defvar org-babel-header-args:tlaplus
-  '((action . ((check parse translate typeset)))
+  '((action . ((check parse translate typeset inductive)))
     (cfg . :any) (module . :any) (extends . :any) (invariant . :any)
+    (safety . :any) (length . :any)
     (checker . :any) (args . :any) (kind . ((tla pcal ppcal)))
     (report . ((summary table trace output))))
   "Header arguments specific to tlaplus blocks.")
@@ -183,9 +189,11 @@ directory is a module directory, so sibling modules resolve."
   (let ((name (tlaplus-model-display-name (tlaplus-result-model result))))
     (pcase (tlaplus-result-status result)
       ('pass (format "PASS %s%s" name
-                     (if (tlaplus-result-distinct result)
-                         (format ": %d distinct states" (tlaplus-result-distinct result))
-                       "")))
+                     (cond ((tlaplus-result-distinct result)
+                            (format ": %d distinct states" (tlaplus-result-distinct result)))
+                           ((tlaplus-result-message result)
+                            (concat ": " (tlaplus-result-message result)))
+                           (t ""))))
       (status (format "%s %s: %s" (upcase (symbol-name status)) name
                       (or (tlaplus-result-message result) ""))))))
 
@@ -233,8 +241,7 @@ CFG-TEXT is the configuration, by default from :cfg."
            (model (tlaplus-model-create
                    :name (if invariant (format "%s#%s" module invariant) module)
                    :spec spec :config cfg
-                   :arguments (split-string-and-unquote
-                               (or (tlaplus-ob--param params :args) ""))))
+                   :arguments (tlaplus-ob--arguments params)))
            (checker (tlaplus-ob--symbol params :checker nil)))
       (write-region (concat (tlaplus-cfg-render sections) "\n") nil cfg nil 'silent)
       (let ((tlaplus-tlc-metadir 'temp))
@@ -242,6 +249,31 @@ CFG-TEXT is the configuration, by default from :cfg."
                (output (with-current-buffer " *tlaplus-output*" (buffer-string))))
           (tlaplus-ob--report result output
                               (tlaplus-ob--symbol params :report 'summary)))))))
+
+(defun tlaplus-ob--arguments (params)
+  "Return the checker arguments from the :args and :length of PARAMS."
+  (append (split-string-and-unquote (or (tlaplus-ob--param params :args) ""))
+          (when-let* ((length (tlaplus-ob--param params :length)))
+            (list (concat "--length=" length)))))
+
+(defun tlaplus-ob-inductive (body params)
+  "Check with Apalache that :invariant of PARAMS is inductive for BODY.
+With :safety, also check that it implies that property.  Return one
+summary line per check."
+  (require 'tlaplus-apalache)
+  (let ((invariant (or (tlaplus-ob--param params :invariant)
+                       (user-error "Give the inductive invariant with :invariant"))))
+    (tlaplus-ob--with-module spec body params
+      (let* ((module (file-name-base spec))
+             (cfg (concat (file-name-sans-extension spec) ".cfg")))
+        (write-region (tlaplus-ob--cfg-text params module) nil cfg nil 'silent)
+        (mapconcat
+         (lambda (m) (tlaplus-ob--result-line (tlaplus-tlc-run-sync m)))
+         (tlaplus-inductive-models
+          (tlaplus-model-create :name module :spec spec :config cfg
+                                :arguments (tlaplus-ob--arguments params))
+          invariant (tlaplus-ob--param params :safety))
+         "\n")))))
 
 (defun tlaplus-ob-parse (body params)
   "Parse the module BODY with `tlaplus-parser'; return its errors.
@@ -331,7 +363,8 @@ See the Commentary of ob-tlaplus.el for :action and its arguments."
       ('parse (tlaplus-ob-parse body params))
       ('translate (tlaplus-ob-translate body params))
       ('typeset (tlaplus-ob-typeset body params))
-      (action (user-error "Unknown :action %s (check, parse, translate or typeset)"
+      ('inductive (tlaplus-ob-inductive body params))
+      (action (user-error "Unknown :action %s (check, parse, translate, typeset or inductive)"
                           action)))))
 
 ;;;###autoload

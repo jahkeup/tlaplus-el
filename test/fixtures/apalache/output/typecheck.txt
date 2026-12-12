@@ -1,0 +1,16 @@
+# Usage statistics is OFF. We care about your privacy.
+# If you want to help our project, consider enabling statistics with config --enable-stats=true.
+
+Output directory: /tmp/apalache-run/out/TypeError.tla/2026-12-11T17-00-07_16943198219981745130
+# APALACHE version: 0.63.0 | build: 67b8ec6                       I@17:00:07.369
+Type checking TypeError.tla                                       I@17:00:07.370
+PASS #0: SanyParser                                               I@17:00:07.447
+PASS #1: TypeCheckerSnowcat                                       I@17:00:07.521
+ > Running Snowcat .::.                                           I@17:00:07.521
+[TypeError.tla:7:14-7:21]: An operator with the signature ((Int, Int) => Int) cannot be applied to the provided arguments of type Int and Bool E@17:00:07.557
+[TypeError.tla:7:1-7:21]: Error when computing the type of Next   E@17:00:07.558
+ > Snowcat asks you to fix the types. Meow.                       I@17:00:07.558
+Type checker [FAILED]                                             I@17:00:07.568
+It took me 0 days  0 hours  0 min  0 sec                          I@17:00:07.568
+Total time: 0.198 sec                                             I@17:00:07.568
+EXITCODE: ERROR (120)

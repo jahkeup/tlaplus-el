@@ -1,0 +1,84 @@
+# Usage statistics is OFF. We care about your privacy.
+# If you want to help our project, consider enabling statistics with config --enable-stats=true.
+
+Output directory: /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-03_6408145040286729691
+# APALACHE version: 0.63.0 | build: 67b8ec6                       I@17:00:03.983
+  > Counter.cfg: Loading TLC configuration                        I@17:00:03.984
+  > Using inv predicate(s) TypeOK from the TLC config             I@17:00:04.016
+Using CHECK_DEADLOCK=false from the TLC configuration.            W@17:00:04.018
+Tuning:                                                           I@17:00:04.018
+PASS #0: SanyParser                                               I@17:00:04.116
+PASS #1: TypeCheckerSnowcat                                       I@17:00:04.185
+ > Running Snowcat .::.                                           I@17:00:04.185
+ > Your types are purrfect!                                       I@17:00:04.237
+ > All expressions are typed                                      I@17:00:04.237
+PASS #2: ConfigurationPass                                        I@17:00:04.237
+  > Counter.cfg: Using SPECIFICATION Spec                         I@17:00:04.320
+  > Counter.cfg: found INVARIANTS: TypeOK                         I@17:00:04.321
+  > Set the initialization predicate to Init                      I@17:00:04.322
+  > Set the transition predicate to Next                          I@17:00:04.322
+  > Set the constant initialization predicate to CInit            I@17:00:04.322
+  > Set an invariant to TypeOK                                    I@17:00:04.322
+PASS #3: DesugarerPass                                            I@17:00:04.324
+  > Desugaring...                                                 I@17:00:04.324
+PASS #4: InlinePass                                               I@17:00:04.332
+Leaving only relevant operators: CInit, CInitPrimed, Init, InitPrimed, Next, TypeOK I@17:00:04.333
+PASS #5: TemporalPass                                             I@17:00:04.346
+  > Rewriting temporal operators...                               I@17:00:04.346
+  > No temporal property specified, nothing to encode             I@17:00:04.346
+PASS #6: InlinePass                                               I@17:00:04.346
+Leaving only relevant operators: CInit, CInitPrimed, Init, InitPrimed, Next, TypeOK I@17:00:04.346
+PASS #7: PrimingPass                                              I@17:00:04.347
+  > Introducing CInitPrimed for CInit'                            I@17:00:04.348
+  > Introducing InitPrimed for Init'                              I@17:00:04.348
+PASS #8: VCGen                                                    I@17:00:04.348
+  > Producing verification conditions from the invariant TypeOK   I@17:00:04.348
+  > VCGen produced 1 verification condition(s)                    I@17:00:04.350
+PASS #9: PreprocessingPass                                        I@17:00:04.351
+  > Before preprocessing: unique renaming                         I@17:00:04.351
+ > Applying standard transformations:                             I@17:00:04.353
+  > PrimePropagation                                              I@17:00:04.353
+  > Desugarer                                                     I@17:00:04.354
+  > UniqueRenamer                                                 I@17:00:04.354
+  > Normalizer                                                    I@17:00:04.355
+  > SetMembershipSimplifier                                       I@17:00:04.356
+  > Keramelizer                                                   I@17:00:04.356
+  > After preprocessing: UniqueRenamer                            I@17:00:04.357
+PASS #10: TransitionFinderPass                                    I@17:00:04.358
+  > Found 1 initializing transitions                              I@17:00:04.365
+  > Found 1 transitions                                           I@17:00:04.366
+  > Found constant initializer CInit                              I@17:00:04.366
+  > Applying unique renaming                                      I@17:00:04.366
+PASS #11: OptimizationPass                                        I@17:00:04.367
+ > Applying optimizations:                                        I@17:00:04.369
+  > ConstSimplifier                                               I@17:00:04.369
+  > ExprOptimizer                                                 I@17:00:04.370
+  > SetMembershipSimplifier                                       I@17:00:04.370
+  > ConstSimplifier                                               I@17:00:04.370
+PASS #12: AnalysisPass                                            I@17:00:04.371
+ > Marking skolemizable existentials and sets to be expanded...   I@17:00:04.372
+  > Skolemization                                                 I@17:00:04.373
+  > Expansion                                                     I@17:00:04.373
+  > Remove unused let-in defs                                     I@17:00:04.373
+ > Running analyzers...                                           I@17:00:04.374
+  > Introduced expression grades                                  I@17:00:04.374
+PASS #13: BoundedChecker                                          I@17:00:04.375
+State 0: Checking 1 state invariants                              I@17:00:04.828
+State 0: state invariant 0 holds.                                 I@17:00:04.831
+Step 0: picking a transition out of 1 transition(s)               I@17:00:04.833
+State 1: Checking 1 state invariants                              I@17:00:04.837
+State 1: state invariant 0 holds.                                 I@17:00:04.838
+Step 1: picking a transition out of 1 transition(s)               I@17:00:04.838
+State 2: Checking 1 state invariants                              I@17:00:04.840
+State 2: state invariant 0 holds.                                 I@17:00:04.841
+Step 2: picking a transition out of 1 transition(s)               I@17:00:04.841
+State 3: Checking 1 state invariants                              I@17:00:04.843
+State 3: state invariant 0 holds.                                 I@17:00:04.844
+Step 3: picking a transition out of 1 transition(s)               I@17:00:04.844
+Step 4: Transition #0 is disabled                                 I@17:00:04.846
+All executions are shorter than the provided bound.               W@17:00:04.846
+The outcome is: ExecutionsTooShort                                I@17:00:04.847
+Checker reports no error up to computation length 10              I@17:00:04.847
+It took me 0 days  0 hours  0 min  0 sec                          I@17:00:04.847
+Total time: 0.863 sec                                             I@17:00:04.847
+EXITCODE: OK

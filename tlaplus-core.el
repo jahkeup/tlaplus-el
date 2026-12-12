@@ -55,7 +55,8 @@ the class path, which takes precedence over installed programs."
     (tex-embed nil "tla2tex.TeX")
     ;; Alternative implementations (see `tlaplus-checkers').
     (tla-rs "tla-rs" nil)
-    (everystate "everystate" nil))
+    (everystate "everystate" nil)
+    (apalache "apalache-mc" nil))
   "TLA+ tools as (TOOL PROGRAM JAVA-CLASS).
 PROGRAM is the executable searched for on the variable `exec-path'; the defaults
 match the wrappers installed by the nixpkgs `tlaplus18' package.

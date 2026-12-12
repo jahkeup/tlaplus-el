@@ -1,0 +1,13 @@
+# Usage statistics is OFF. We care about your privacy.
+# If you want to help our project, consider enabling statistics with config --enable-stats=true.
+
+Output directory: /tmp/apalache-run/out/Partial.tla/2026-12-11T17-00-07_13122843047791261271
+# APALACHE version: 0.63.0 | build: 67b8ec6                       I@17:00:07.827
+Type checking Partial.tla                                         I@17:00:07.829
+PASS #0: SanyParser                                               I@17:00:07.909
+PASS #1: TypeCheckerSnowcat                                       I@17:00:07.987
+ > Running Snowcat .::.                                           I@17:00:07.987
+Typing input error: Expected a type annotation for VARIABLE y     E@17:00:08.009
+It took me 0 days  0 hours  0 min  0 sec                          I@17:00:08.009
+Total time: 0.180 sec                                             I@17:00:08.009
+EXITCODE: ERROR (255)

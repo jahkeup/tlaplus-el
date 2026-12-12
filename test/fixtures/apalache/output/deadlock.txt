@@ -1,0 +1,84 @@
+# Usage statistics is OFF. We care about your privacy.
+# If you want to help our project, consider enabling statistics with config --enable-stats=true.
+
+Output directory: /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-06_4146764684006417007
+# APALACHE version: 0.63.0 | build: 67b8ec6                       I@17:00:06.239
+  > Deadlock.cfg: Loading TLC configuration                       I@17:00:06.241
+  > Using inv predicate(s) TypeOK from the TLC config             I@17:00:06.275
+Tuning:                                                           I@17:00:06.276
+PASS #0: SanyParser                                               I@17:00:06.371
+PASS #1: TypeCheckerSnowcat                                       I@17:00:06.437
+ > Running Snowcat .::.                                           I@17:00:06.437
+ > Your types are purrfect!                                       I@17:00:06.487
+ > All expressions are typed                                      I@17:00:06.487
+PASS #2: ConfigurationPass                                        I@17:00:06.488
+  > Deadlock.cfg: Using SPECIFICATION Spec                        I@17:00:06.570
+  > Deadlock.cfg: found INVARIANTS: TypeOK                        I@17:00:06.571
+  > Set the initialization predicate to Init                      I@17:00:06.571
+  > Set the transition predicate to Next                          I@17:00:06.572
+  > Set the constant initialization predicate to CInit            I@17:00:06.572
+  > Set an invariant to TypeOK                                    I@17:00:06.572
+PASS #3: DesugarerPass                                            I@17:00:06.573
+  > Desugaring...                                                 I@17:00:06.573
+PASS #4: InlinePass                                               I@17:00:06.582
+Leaving only relevant operators: CInit, CInitPrimed, Init, InitPrimed, Next, TypeOK I@17:00:06.582
+PASS #5: TemporalPass                                             I@17:00:06.594
+  > Rewriting temporal operators...                               I@17:00:06.594
+  > No temporal property specified, nothing to encode             I@17:00:06.594
+PASS #6: InlinePass                                               I@17:00:06.594
+Leaving only relevant operators: CInit, CInitPrimed, Init, InitPrimed, Next, TypeOK I@17:00:06.594
+PASS #7: PrimingPass                                              I@17:00:06.595
+  > Introducing CInitPrimed for CInit'                            I@17:00:06.596
+  > Introducing InitPrimed for Init'                              I@17:00:06.596
+PASS #8: VCGen                                                    I@17:00:06.597
+  > Producing verification conditions from the invariant TypeOK   I@17:00:06.597
+  > VCGen produced 1 verification condition(s)                    I@17:00:06.599
+PASS #9: PreprocessingPass                                        I@17:00:06.599
+  > Before preprocessing: unique renaming                         I@17:00:06.599
+ > Applying standard transformations:                             I@17:00:06.602
+  > PrimePropagation                                              I@17:00:06.602
+  > Desugarer                                                     I@17:00:06.602
+  > UniqueRenamer                                                 I@17:00:06.603
+  > Normalizer                                                    I@17:00:06.603
+  > SetMembershipSimplifier                                       I@17:00:06.604
+  > Keramelizer                                                   I@17:00:06.605
+  > After preprocessing: UniqueRenamer                            I@17:00:06.605
+PASS #10: TransitionFinderPass                                    I@17:00:06.606
+  > Found 1 initializing transitions                              I@17:00:06.613
+  > Found 1 transitions                                           I@17:00:06.614
+  > Found constant initializer CInit                              I@17:00:06.614
+  > Applying unique renaming                                      I@17:00:06.615
+PASS #11: OptimizationPass                                        I@17:00:06.615
+ > Applying optimizations:                                        I@17:00:06.617
+  > ConstSimplifier                                               I@17:00:06.617
+  > ExprOptimizer                                                 I@17:00:06.618
+  > SetMembershipSimplifier                                       I@17:00:06.618
+  > ConstSimplifier                                               I@17:00:06.618
+PASS #12: AnalysisPass                                            I@17:00:06.619
+ > Marking skolemizable existentials and sets to be expanded...   I@17:00:06.620
+  > Skolemization                                                 I@17:00:06.620
+  > Expansion                                                     I@17:00:06.620
+  > Remove unused let-in defs                                     I@17:00:06.621
+ > Running analyzers...                                           I@17:00:06.621
+  > Introduced expression grades                                  I@17:00:06.622
+PASS #13: BoundedChecker                                          I@17:00:06.622
+State 0: Checking 1 state invariants                              I@17:00:07.026
+State 0: state invariant 0 holds.                                 I@17:00:07.029
+Step 0: picking a transition out of 1 transition(s)               I@17:00:07.030
+State 1: Checking 1 state invariants                              I@17:00:07.034
+State 1: state invariant 0 holds.                                 I@17:00:07.035
+Step 1: picking a transition out of 1 transition(s)               I@17:00:07.035
+State 2: Checking 1 state invariants                              I@17:00:07.037
+State 2: state invariant 0 holds.                                 I@17:00:07.038
+Step 2: picking a transition out of 1 transition(s)               I@17:00:07.038
+State 3: Checking 1 state invariants                              I@17:00:07.040
+State 3: state invariant 0 holds.                                 I@17:00:07.040
+Step 3: picking a transition out of 1 transition(s)               I@17:00:07.041
+Step 4: Transition #0 is disabled                                 I@17:00:07.042
+Check the trace in: /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-06_4146764684006417007/violation0.tla, /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-06_4146764684006417007/MCviolation0.out, /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-06_4146764684006417007/violation0.json, /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-06_4146764684006417007/violation0.itf.json I@17:00:07.102
+Found a deadlock.                                                 E@17:00:07.102
+The outcome is: Deadlock                                          I@17:00:07.103
+Checker has found an error                                        I@17:00:07.113
+It took me 0 days  0 hours  0 min  0 sec                          I@17:00:07.113
+Total time: 0.873 sec                                             I@17:00:07.114
+EXITCODE: ERROR (12)

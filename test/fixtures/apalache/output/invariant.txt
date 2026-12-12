@@ -1,0 +1,80 @@
+# Usage statistics is OFF. We care about your privacy.
+# If you want to help our project, consider enabling statistics with config --enable-stats=true.
+
+Output directory: /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-05_16862502442038009469
+# APALACHE version: 0.63.0 | build: 67b8ec6                       I@17:00:05.108
+  > Broken.cfg: Loading TLC configuration                         I@17:00:05.110
+  > Using inv predicate(s) Small from the TLC config              I@17:00:05.142
+Using CHECK_DEADLOCK=false from the TLC configuration.            W@17:00:05.144
+Tuning:                                                           I@17:00:05.144
+PASS #0: SanyParser                                               I@17:00:05.238
+PASS #1: TypeCheckerSnowcat                                       I@17:00:05.304
+ > Running Snowcat .::.                                           I@17:00:05.304
+ > Your types are purrfect!                                       I@17:00:05.355
+ > All expressions are typed                                      I@17:00:05.355
+PASS #2: ConfigurationPass                                        I@17:00:05.355
+  > Broken.cfg: Using SPECIFICATION Spec                          I@17:00:05.439
+  > Broken.cfg: found INVARIANTS: Small                           I@17:00:05.440
+  > Set the initialization predicate to Init                      I@17:00:05.441
+  > Set the transition predicate to Next                          I@17:00:05.441
+  > Set the constant initialization predicate to CInit            I@17:00:05.441
+  > Set an invariant to Small                                     I@17:00:05.441
+PASS #3: DesugarerPass                                            I@17:00:05.442
+  > Desugaring...                                                 I@17:00:05.443
+PASS #4: InlinePass                                               I@17:00:05.451
+Leaving only relevant operators: CInit, CInitPrimed, Init, InitPrimed, Next, Small I@17:00:05.452
+PASS #5: TemporalPass                                             I@17:00:05.464
+  > Rewriting temporal operators...                               I@17:00:05.464
+  > No temporal property specified, nothing to encode             I@17:00:05.464
+PASS #6: InlinePass                                               I@17:00:05.464
+Leaving only relevant operators: CInit, CInitPrimed, Init, InitPrimed, Next, Small I@17:00:05.464
+PASS #7: PrimingPass                                              I@17:00:05.465
+  > Introducing CInitPrimed for CInit'                            I@17:00:05.466
+  > Introducing InitPrimed for Init'                              I@17:00:05.466
+PASS #8: VCGen                                                    I@17:00:05.466
+  > Producing verification conditions from the invariant Small    I@17:00:05.466
+  > VCGen produced 1 verification condition(s)                    I@17:00:05.468
+PASS #9: PreprocessingPass                                        I@17:00:05.469
+  > Before preprocessing: unique renaming                         I@17:00:05.469
+ > Applying standard transformations:                             I@17:00:05.472
+  > PrimePropagation                                              I@17:00:05.472
+  > Desugarer                                                     I@17:00:05.473
+  > UniqueRenamer                                                 I@17:00:05.473
+  > Normalizer                                                    I@17:00:05.474
+  > SetMembershipSimplifier                                       I@17:00:05.474
+  > Keramelizer                                                   I@17:00:05.475
+  > After preprocessing: UniqueRenamer                            I@17:00:05.476
+PASS #10: TransitionFinderPass                                    I@17:00:05.476
+  > Found 1 initializing transitions                              I@17:00:05.483
+  > Found 1 transitions                                           I@17:00:05.484
+  > Found constant initializer CInit                              I@17:00:05.484
+  > Applying unique renaming                                      I@17:00:05.485
+PASS #11: OptimizationPass                                        I@17:00:05.486
+ > Applying optimizations:                                        I@17:00:05.488
+  > ConstSimplifier                                               I@17:00:05.488
+  > ExprOptimizer                                                 I@17:00:05.489
+  > SetMembershipSimplifier                                       I@17:00:05.489
+  > ConstSimplifier                                               I@17:00:05.489
+PASS #12: AnalysisPass                                            I@17:00:05.490
+ > Marking skolemizable existentials and sets to be expanded...   I@17:00:05.491
+  > Skolemization                                                 I@17:00:05.491
+  > Expansion                                                     I@17:00:05.491
+  > Remove unused let-in defs                                     I@17:00:05.491
+ > Running analyzers...                                           I@17:00:05.492
+  > Introduced expression grades                                  I@17:00:05.493
+PASS #13: BoundedChecker                                          I@17:00:05.493
+State 0: Checking 1 state invariants                              I@17:00:05.904
+State 0: state invariant 0 holds.                                 I@17:00:05.906
+Step 0: picking a transition out of 1 transition(s)               I@17:00:05.908
+State 1: Checking 1 state invariants                              I@17:00:05.914
+State 1: state invariant 0 holds.                                 I@17:00:05.914
+Step 1: picking a transition out of 1 transition(s)               I@17:00:05.914
+State 2: Checking 1 state invariants                              I@17:00:05.916
+Check the trace in: /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-05_16862502442038009469/violation1.tla, /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-05_16862502442038009469/MCviolation1.out, /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-05_16862502442038009469/violation1.json, /tmp/apalache-run/out/Counter.tla/2026-12-11T17-00-05_16862502442038009469/violation1.itf.json I@17:00:05.973
+State 2: state invariant 0 violated.                              I@17:00:05.973
+Found 1 error(s)                                                  I@17:00:05.974
+The outcome is: Error                                             I@17:00:05.975
+Checker has found an error                                        I@17:00:05.985
+It took me 0 days  0 hours  0 min  0 sec                          I@17:00:05.985
+Total time: 0.875 sec                                             I@17:00:05.985
+EXITCODE: ERROR (12)
