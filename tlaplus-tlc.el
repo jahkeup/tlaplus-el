@@ -106,6 +106,16 @@ summarises the first error.  STATES and DISTINCT are state counts."
 That is MODEL's own checker, else DEFAULT, else `tlaplus-checker'."
   (tlaplus-checker-get (or (tlaplus-model-checker model) default tlaplus-checker)))
 
+(defun tlaplus--path-from (file dir)
+  "Return FILE as a tool argument for a process running in DIR.
+Files inside DIR are relative; others are absolute, because a relative
+path climbing out of DIR breaks when DIR is reached through a symbolic
+link (e.g. macOS's /var -> /private/var)."
+  (let ((file (expand-file-name file dir)))
+    (if (string-prefix-p (file-name-as-directory (expand-file-name dir)) file)
+        (file-relative-name file dir)
+      (file-local-name file))))
+
 (defun tlaplus-model-invocation (model &optional metadir checker)
   "Return (COMMAND . ENVIRONMENT) checking MODEL.
 METADIR, when non-nil, is passed as -metadir to checkers taking it.
@@ -119,8 +129,8 @@ CHECKER is the default checker name, see `tlaplus-model-checker-object'."
         (unless spec (error "Model %s has no spec" (tlaplus-model-display-name model)))
         (tlaplus-checker-invocation
          (tlaplus-model-checker-object model checker)
-         (file-relative-name (expand-file-name spec dir) dir)
-         :config (and cfg (file-relative-name (expand-file-name cfg dir) dir))
+         (tlaplus--path-from spec dir)
+         :config (and cfg (tlaplus--path-from cfg dir))
          :arguments (tlaplus-model-arguments model)
          :metadir metadir
          :directory dir)))))

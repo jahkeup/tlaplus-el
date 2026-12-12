@@ -66,6 +66,12 @@
                    (file-name-as-directory tlaplus-test-fixtures)))
     (should (equal (tlaplus-model-display-name model) "Broken"))))
 
+(ert-deftest tlaplus-tlc-test-paths-outside-the-run-directory ()
+  ;; Relative paths that climb out of the directory break across symlinks.
+  (should (equal (tlaplus--path-from "/specs/a/MC.cfg" "/specs/a/") "MC.cfg"))
+  (should (equal (tlaplus--path-from "/specs/a/sub/MC.cfg" "/specs/a") "sub/MC.cfg"))
+  (should (equal (tlaplus--path-from "/tmp/x/MC.cfg" "/specs/a/") "/tmp/x/MC.cfg")))
+
 (ert-deftest tlaplus-tlc-test-command-model ()
   (let ((m (tlaplus-model-create :name "impl" :command "make trace"
                                  :directory "/tmp/")))
