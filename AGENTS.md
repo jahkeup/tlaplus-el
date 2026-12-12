@@ -50,6 +50,7 @@ Files are layered; each file depends only on those listed above it.
 | `ob-tlaplus.el` | Org Babel: actions check/parse/translate/typeset, header arguments, LaTeX export filter. |
 | `tlaplus-auctex.el` | AUCTeX style hook and "TLATeX" command. |
 | `tlaplus-apalache.el` | Apalache: invocation (subcommands, staging), classifier, counterexample report, Snowcat Flymake backend, `tlaplus-apalache-typecheck`, inductive invariants. Its checkers and settings are registered in `tlaplus-backend.el` (functions autoloaded), so naming `apalache` in .dir-locals works before the file loads. |
+| `tlaplus-doctor.el` | `tlaplus-doctor` / `tlaplus-doctor-batch`: runs every registered checker, parser and translator (and TLATeX, Apalache types) on embedded probe specs through the real code paths and reports ok/warn/fail/skip. The user-facing form of the conformance contract. |
 | `tlaplus.el` | Package headers (MELPA reads these) and eager requires of the core files. |
 
 Data flow for a check: a buffer gives a list of `tlaplus-model`s
@@ -283,12 +284,30 @@ ERT, or as a Babel result.
   location, so SANY remains the parser and Apalache runs as a second
   Flymake backend, only in annotated buffers.
 
+### Doctor
+
+- The probes are the package's *runtime* contract: what each integration
+  must do for features to work, not full conformance. When you add a
+  backend or a behaviour the package relies on (a message it parses, a
+  location format), add a probe there too, so users can see when their
+  installation lacks it.
+- The probe spec is annotated for Apalache; TLC ignores the comments. It
+  has 3 states, `Small` is violated at x = 2, and the library probe needs
+  `tlaplus-library-path`. Checkers get no extra arguments (Apalache
+  rejects TLC options).
+- The selected tool is probed as configured, Nix fallback included.
+  Others only if installed (never fetched). An error inside a probe is a
+  `fail` finding, never an aborted report.
+- `checks.doctor` runs `make doctor` in the sandbox: the whole stack, end to
+  end, as a user would.
+
 ## Verifying changes
 
 ```sh
 scripts/nix-run                          # make check: compile (warnings are errors), checkdoc, package-lint, ERT on Emacs 31
 NIX_SHELL=emacs30 scripts/nix-run        # the same on Emacs 30, the floor
 NIX_SHELL=tla-rs scripts/nix-run make conformance   # implementations against TLA+ 1.8
+make doctor                              # (in a Nix shell) the installed tools, probed as users would
 nix flake check -L                       # everything, sandboxed, plus the MELPA-style build
 ```
 

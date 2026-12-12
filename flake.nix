@@ -260,6 +260,8 @@
         };
         compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile" { };
         lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint" { };
+        # The whole installed stack, probed as users would with M-x tlaplus-doctor.
+        doctor = s.mkCheck "doctor" s.toolchains.emacs31 "doctor" { };
         # Every implementation against TLA+ 1.8, failing if one is missing.
         conformance-tla-rs = s.mkCheck "conformance-tla-rs" s.toolchains.emacs31 "conformance" {
           extraInputs = [ s.tla-rs ];
@@ -280,6 +282,7 @@
         test-emacs30 = s.mkApp "test-emacs30" s.toolchains.emacs30 "test";
         lint = s.mkApp "lint" s.toolchains.emacs31 "lint";
         conformance = s.mkApp "conformance" s.toolchains.emacs31 "conformance";
+        doctor = s.mkApp "doctor" s.toolchains.emacs31 "doctor";
       });
 
       devShells = forAllSystems (s: {

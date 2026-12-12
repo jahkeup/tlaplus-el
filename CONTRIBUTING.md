@@ -101,6 +101,9 @@ only a definition in `tlaplus-backend.el`:
    verdict, exit status, counts and trace (for example the property-naming
    wording of liveness errors), and say why in a comment.
 6. Document it in README.md and in the table in AGENTS.md.
+7. Check that `M-x tlaplus-doctor` probes it (it does for every registered
+   checker), and add probes for any behaviour of the tool the package newly
+   relies on.
 
 Tools with different semantics (Apalache's bounded, symbolic checking)
 aren't held to the TLC conformance contract. Give them their own tests on

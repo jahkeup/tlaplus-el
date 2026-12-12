@@ -25,6 +25,7 @@ replacing them. Requires Emacs 30.1 or newer.
 | TLATeX | Typeset a spec as PDF, TLA+ fragments as LaTeX or SVG/PDF images, and `tla` environments of LaTeX documents, with AUCTeX support. |
 | ERT | `tlaplus-ert-deftest` and `tlaplus-ert-run-suite` run model checks as ERT tests. |
 | Apalache | Bounded symbolic checking of any model, inductive-invariant proofs, and type checking (Flymake, annotations, eldoc). |
+| Doctor | `tlaplus-doctor` probes every installed tool with small specs and reports whether it works with this package, with remedies. |
 | Tools | The TLA+ tools are found as installed programs (`tlc`, `tlasany`, `pcal`, … as packaged by nixpkgs' `tlaplus18`), from an explicit `tla2tools.jar`, or are fetched on demand with `nix shell`. |
 
 ## Installation
@@ -183,6 +184,29 @@ or with Nix: `(epkgs.treesit-grammars.with-grammars (g: [ g.tree-sitter-tlaplus 
 
 ## Usage
 
+### Checking the installation
+
+`M-x tlaplus-doctor` (`C-c C-t d`) checks the tools as this package will use
+them, from the current buffer's directory so project settings apply. It
+does more than look for programs. Each checker, parser and PlusCal
+translator runs on small probe specs, and the report confirms that:
+
+- holding models pass, with TLC's state counts;
+- violations are detected and named;
+- counterexamples point into the spec;
+- modules on `tlaplus-library-path` are found;
+- parse and translation errors are located.
+
+TLATeX (style, typesetting, PDF, SVG) and Apalache's type checking are
+probed too. The selected checker, parser and translator must work. Other
+installed implementations are probed so `C-u` choices work, and missing
+ones are listed with what to install. For scripts and CI:
+
+```sh
+emacs --batch -l tlaplus -f tlaplus-doctor-batch   # exits 1 on failures
+make doctor                                        # the same, from a checkout
+```
+
 ### Keys
 
 In `tlaplus-mode` (`C-c C-t` also holds every command, see below):
@@ -213,6 +237,7 @@ In `tlaplus-mode` (`C-c C-t` also holds every command, see below):
 | `e` | `tlaplus-tex-buffer` |
 | `v` | `tlaplus-check-inductive` (Apalache) |
 | `y` | `tlaplus-apalache-typecheck` |
+| `d` | `tlaplus-doctor`: check the installation |
 
 ### What `tlaplus-test-dwim` runs
 
