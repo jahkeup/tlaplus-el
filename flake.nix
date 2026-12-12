@@ -59,6 +59,27 @@
             };
           };
 
+          # A Rust model checker and PlusCal translator with TLC's interface;
+          # experimental, pinned, and gated by the conformance suite.
+          everystate = pkgs.rustPlatform.buildRustPackage {
+            pname = "everystate";
+            version = "0.4.9";
+            src = pkgs.fetchFromGitHub {
+              owner = "mattzcarey";
+              repo = "everystate";
+              rev = "v0.4.9";
+              hash = "sha256-1SB+Oox/edwf8FlIDRxReq/BWCWkbqDtWPB1nZ58AnA=";
+            };
+            cargoHash = "sha256-DzjCZS6aGHO81j2T0DWP5KH+u95oVT3ctvRuX/Ow2SM=";
+            doCheck = false;
+            meta = {
+              description = "TLA+ model checker in Rust with TLC's interface";
+              homepage = "https://github.com/mattzcarey/everystate";
+              license = pkgs.lib.licenses.mit;
+              mainProgram = "everystate";
+            };
+          };
+
           # TeX for TLATeX: LaTeX, dvisvgm and the standalone class for
           # images, and the packages of Org's default LaTeX preamble.
           texlive = pkgs.texliveSmall.withPackages (
@@ -176,6 +197,7 @@
             pkgs
             tlaplus
             tla-rs
+            everystate
             tlaplus-el
             tlaplus-melpa
             toolchains
@@ -194,6 +216,7 @@
         # this flake, e.g. "github:jahkeup/tlaplus-el#tlaplus".
         tlaplus = s.tlaplus;
         tla-rs = s.tla-rs;
+        everystate = s.everystate;
       });
 
       checks = forAllSystems (s: {
@@ -205,6 +228,10 @@
         conformance-tla-rs = s.mkCheck "conformance-tla-rs" s.toolchains.emacs31 "conformance" {
           extraInputs = [ s.tla-rs ];
           extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "tlc sany tla-rs";
+        };
+        conformance-everystate = s.mkCheck "conformance-everystate" s.toolchains.emacs31 "conformance" {
+          extraInputs = [ s.everystate ];
+          extraEnv.TLAPLUS_CONFORMANCE_REQUIRE = "tlc sany pcal everystate";
         };
         build = s.tlaplus-el;
         melpa = s.tlaplus-melpa;
@@ -224,6 +251,7 @@
         emacs30 = s.mkShell s.toolchains.emacs30 [ ];
         # With the alternative checkers too: NIX_SHELL=tla-rs scripts/nix-run make conformance
         tla-rs = s.mkShell s.toolchains.emacs31 [ s.tla-rs ];
+        everystate = s.mkShell s.toolchains.emacs31 [ s.everystate ];
       });
 
       formatter = forAllSystems (s: s.pkgs.nixfmt);
