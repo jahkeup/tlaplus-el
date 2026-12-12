@@ -144,6 +144,22 @@
     (should (eq (tlaplus-mode-test--face-at "<1>1.") 'font-lock-constant-face))
     (should (eq (tlaplus-mode-test--face-at "QED") 'font-lock-keyword-face))))
 
+(ert-deftest tlaplus-mode-test-type-annotations ()
+  (tlaplus-test-with-buffer #'tlaplus-mode
+      "CONSTANT\n  \\* @type: Int;\n  Max\n(* @type: (Int) => Int; *)\nInc(n) == n + 1\nX == In|c(Max)\nY == 1 \\* @type is not an annotation here: no colon\n"
+    (should (equal (tlaplus-mode-test--face-at "@type:")
+                   '(font-lock-keyword-face font-lock-comment-face)))
+    (should (equal (tlaplus-mode-test--face-at "Int;")
+                   '(font-lock-type-face font-lock-comment-face)))
+    (should (equal (tlaplus-type-annotation (nth 1 (assoc "Max" (tlaplus-definitions))))
+                   "Int"))
+    (should (equal (tlaplus-type-annotation (nth 1 (assoc "Inc" (tlaplus-definitions))))
+                   "(Int) => Int"))
+    (should-not (tlaplus-type-annotation (nth 1 (assoc "Y" (tlaplus-definitions)))))
+    (let (doc)
+      (tlaplus-eldoc-function (lambda (s &rest _) (setq doc s)))
+      (should (equal doc "Inc(n) == n + 1    : (Int) => Int")))))
+
 ;;;; Indentation
 
 (tlaplus-mode-test-indent conjunction-list

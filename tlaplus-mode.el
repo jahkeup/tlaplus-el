@@ -41,6 +41,8 @@
 (declare-function tlaplus-repl "tlaplus-tlc")
 (declare-function tlaplus-pcal-translate "tlaplus-pcal")
 (declare-function tlaplus-tex-buffer "tlaplus-tex")
+(declare-function tlaplus-check-inductive "tlaplus-apalache")
+(declare-function tlaplus-apalache-typecheck "tlaplus-apalache")
 
 (defcustom tlaplus-indent-offset 4
   "Basic indentation step for TLA+ and PlusCal code."
@@ -303,6 +305,18 @@ Group 1 is the defined name.")
       (forward-line 1))
     (point)))
 
+(defconst tlaplus--type-annotation-re
+  "\\(@type\\(?:Alias\\)?:\\)[ \t]*\\([^;]*\\);?"
+  "Regexp matching an Apalache type annotation; group 2 is the type.")
+
+(defun tlaplus--annotation-matcher (limit)
+  "Font-lock matcher for type annotations inside comments before LIMIT."
+  (let (found)
+    (while (and (not found) (re-search-forward tlaplus--type-annotation-re limit t))
+      (when (nth 4 (tlaplus--ppss (match-beginning 0)))
+        (setq found t)))
+    found))
+
 (defvar tlaplus-font-lock-keywords
   `(;; Module header and footer.
     ("^\\(-\\{4,\\}\\)[ \t]*\\(MODULE\\)[ \t]+\\([A-Za-z0-9_]+\\)[ \t]*\\(-\\{4,\\}\\)"
@@ -352,6 +366,10 @@ Group 1 is the defined name.")
     (,(rx symbol-start (or (+ digit) (seq "\\" (in "bBoOhH") (+ alnum)))
           symbol-end)
      . 'font-lock-number-face)
+    ;; Apalache type annotations in comments: \* @type: Int -> Bool;
+    (tlaplus--annotation-matcher
+     (1 'font-lock-keyword-face prepend)
+     (2 'font-lock-type-face prepend))
     ;; PlusCal.
     (,(tlaplus--in-pluscal-matcher
        (regexp-opt tlaplus-pluscal-keywords 'symbols))
@@ -885,14 +903,45 @@ Each element is (NAME POSITION KIND), where KIND is one of
                                                 (line-end-position))))
       (string-trim (replace-regexp-in-string "[ \t]+" " " line)))))
 
+(defun tlaplus-type-annotation (pos)
+  "Return the Apalache type annotation of the definition at POS, or nil.
+The annotation is the last @type in the comments directly above POS
+\(or before it on its line)."
+  (save-excursion
+    (save-match-data
+      (goto-char pos)
+      (let ((end pos)
+            (case-fold-search nil))
+        (forward-line 0)
+        ;; Climb over the comment lines above.
+        (while (and (not (bobp))
+                    (save-excursion
+                      (forward-line -1)
+                      (or (looking-at-p "[ \t]*\\(?:\\\\\\*\\|(\\*\\|\\*)\\)")
+                          (nth 4 (tlaplus--ppss (line-end-position))))))
+          (forward-line -1))
+        (let (type)
+          (while (re-search-forward tlaplus--type-annotation-re end t)
+            (when (and (nth 4 (tlaplus--ppss (match-beginning 0)))
+                       (string-prefix-p "@type:" (match-string 1)))
+              (setq type (string-trim (match-string-no-properties 2)))))
+          type)))))
+
 (defun tlaplus-eldoc-function (callback &rest _)
-  "Report the definition of the identifier at point through CALLBACK."
+  "Report the definition of the identifier at point through CALLBACK.
+Its Apalache type annotation, if any, is shown too."
   (when-let* ((name (tlaplus--symbol-at-point))
               (def (assoc name (tlaplus-definitions))))
-    (unless (= (nth 1 def)
-               (save-excursion (skip-chars-backward "A-Za-z0-9_") (point)))
-      (funcall callback (tlaplus--definition-summary (nth 1 def))
-               :thing name :face 'font-lock-function-name-face))))
+    (let* ((at-def (= (nth 1 def)
+                      (save-excursion (skip-chars-backward "A-Za-z0-9_") (point))))
+           (type (tlaplus-type-annotation (nth 1 def)))
+           (doc (cond ((and at-def type) (format "%s : %s" name type))
+                      (at-def nil)
+                      (type (format "%s    : %s" (tlaplus--definition-summary (nth 1 def))
+                                    type))
+                      (t (tlaplus--definition-summary (nth 1 def))))))
+      (when doc
+        (funcall callback doc :thing name :face 'font-lock-function-name-face)))))
 
 (defun tlaplus-completion-at-point ()
   "Complete TLA+ keywords, operators and definitions at point."
@@ -942,6 +991,8 @@ Each element is (NAME POSITION KIND), where KIND is one of
     (define-key map (kbd "c") #'tlaplus-sany-check)
     (define-key map (kbd "i") #'tlaplus-repl)
     (define-key map (kbd "e") #'tlaplus-tex-buffer)
+    (define-key map (kbd "v") #'tlaplus-check-inductive)
+    (define-key map (kbd "y") #'tlaplus-apalache-typecheck)
     map)
   "Keymap of TLA+ commands, shared by `tlaplus-mode' and `tlaplus-dev-mode'.")
 (fset 'tlaplus-command-map tlaplus-command-map)
@@ -965,10 +1016,12 @@ Each element is (NAME POSITION KIND), where KIND is one of
     ["Check models for this spec" tlaplus-test-dwim]
     ["Run a model..." tlaplus-run-model]
     ["Check an invariant/property..." tlaplus-check-assertion]
+    ["Check an inductive invariant (Apalache)..." tlaplus-check-inductive]
     ["Run the project suite" tlaplus-run-suite]
     ["Re-run last check" tlaplus-rerun]
     "---"
     ["Parse with SANY" tlaplus-sany-check]
+    ["Type check (Apalache)" tlaplus-apalache-typecheck]
     ["Translate PlusCal" tlaplus-pcal-translate]
     ["Find model/spec" ff-find-other-file]
     ["TLA+ REPL" tlaplus-repl]
