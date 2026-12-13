@@ -190,7 +190,7 @@ in the buffer \" *tlaplus-output*\"."
          (process-environment (cdr invocation))
          (buf (get-buffer-create " *tlaplus-output*")))
     (unwind-protect
-        (with-current-buffer buf
+        (tlaplus--with-environment buf
           ;; `process-file' runs in the output buffer's own directory.
           (setq default-directory dir)
           (erase-buffer)
@@ -235,6 +235,10 @@ Locations in error traces and parse errors are navigable with
 (defvar tlaplus--last-run nil
   "The last run started by `tlaplus-tlc-run', as (MODELS . KEYS).
 KEYS are the :title and :checker it was started with.")
+
+(defvar tlaplus--last-run-settings nil
+  "The buffer-local settings the last run inherited.
+See `tlaplus--local-settings'.")
 
 (defvar-local tlaplus--queue nil
   "Models still to run in this buffer.")
@@ -426,7 +430,10 @@ list of `tlaplus-result's when all models have finished.  When DISPLAY
 is non-nil (the default) the buffer is displayed.  Return the buffer."
   (when checker (tlaplus-checker-get checker))
   (unless models (user-error "No TLA+ models to run"))
-  (let ((buffer (get-buffer-create tlaplus-tlc-buffer-name)))
+  (let ((buffer (get-buffer-create tlaplus-tlc-buffer-name))
+        ;; The models are run from BUFFER, which must see the settings
+        ;; (.dir-locals.el, a per-project environment) of this one.
+        (settings (tlaplus--local-settings)))
     (when-let* ((proc (get-buffer-process buffer)))
       (when (process-live-p proc)
         (if (or noninteractive
@@ -435,10 +442,12 @@ is non-nil (the default) the buffer is displayed.  Return the buffer."
                    (delete-process proc)
                    (tlaplus--cleanup-process proc))
           (user-error "TLA+ run in progress"))))
-    (setq tlaplus--last-run (list models :title title :checker checker))
+    (setq tlaplus--last-run (list models :title title :checker checker)
+          tlaplus--last-run-settings settings)
     (with-current-buffer buffer
       (let ((inhibit-read-only t)) (erase-buffer))
       (tlaplus-tlc-mode)
+      (tlaplus--apply-settings settings)
       (setq tlaplus--queue (copy-sequence models)
             tlaplus--results nil
             tlaplus--total (length models)
@@ -456,7 +465,11 @@ is non-nil (the default) the buffer is displayed.  Return the buffer."
   "Re-run the last TLA+ models."
   (interactive)
   (unless tlaplus--last-run (user-error "Nothing has been run yet"))
-  (apply #'tlaplus-tlc-run tlaplus--last-run))
+  ;; With the settings of the buffer the run was started from.
+  (let ((settings tlaplus--last-run-settings))
+    (with-temp-buffer
+      (tlaplus--apply-settings settings)
+      (apply #'tlaplus-tlc-run tlaplus--last-run))))
 
 ;;;; SANY and the REPL
 
@@ -473,7 +486,9 @@ The parser is the one `tlaplus-parser' selects, SANY by default."
            (parser (tlaplus-parser-get))
            (invocation (tlaplus-parser-invocation
                         parser (file-name-nondirectory file) default-directory))
-           (process-environment (cdr invocation))
+           ;; Read by `compilation-start' here, unlike `process-environment',
+           ;; which it reads in the compilation buffer.
+           (compilation-environment (cdr invocation))
            (compilation-buffer-name-function (lambda (_) "*tlaplus-sany*")))
       (compilation-start
        (concat (combine-and-quote-strings (car invocation))
@@ -488,7 +503,12 @@ The parser is the one `tlaplus-parser' selects, SANY by default."
   (let ((buffer (get-buffer-create "*tlaplus-repl*")))
     (unless (comint-check-proc buffer)
       (let ((cmd (tlaplus-tool-command 'repl))
-            (process-environment (tlaplus-process-environment)))
+            (settings (tlaplus--local-settings))
+            (env (tlaplus-process-environment)))
+        ;; comint starts the process from BUFFER, with its environment.
+        (with-current-buffer buffer
+          (tlaplus--apply-settings settings)
+          (setq-local process-environment env))
         (apply #'make-comint-in-buffer "tlaplus-repl" buffer (car cmd) nil (cdr cmd))
         (with-current-buffer buffer
           (setq-local comint-prompt-regexp "^(tla\\+) ")

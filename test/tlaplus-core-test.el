@@ -117,5 +117,25 @@
         (delete-file wrapper)
         (should-error (tlaplus-tool-command 'tex-embed) :type 'tlaplus-tool-missing)))))
 
+(ert-deftest tlaplus-core-test-buffer-local-environment-is-carried ()
+  ;; envrc and buffer-env make these buffer-local; `with-temp-buffer'
+  ;; alone would see the global values.
+  (with-temp-buffer
+    (setq-local process-environment (cons "TLAPLUS_TEST_ENV=local" process-environment))
+    (setq-local exec-path (cons "/tlaplus-test/bin" exec-path))
+    (setq-local tlaplus-library-path '("modules"))
+    (should (equal (tlaplus--with-temp-buffer
+                     (list (getenv "TLAPLUS_TEST_ENV") (car exec-path)))
+                   '("local" "/tlaplus-test/bin")))
+    (let ((settings (tlaplus--local-settings)))
+      (should (equal (alist-get 'tlaplus-library-path settings) '("modules")))
+      (should (assq 'exec-path settings))
+      ;; Internal and unrelated variables are not carried.
+      (should-not (assq 'major-mode settings))
+      (with-temp-buffer
+        (tlaplus--apply-settings settings)
+        (should (local-variable-p 'tlaplus-library-path))
+        (should (equal (getenv "TLAPLUS_TEST_ENV") "local"))))))
+
 (provide 'tlaplus-core-test)
 ;;; tlaplus-core-test.el ends here

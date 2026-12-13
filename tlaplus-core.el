@@ -111,6 +111,51 @@ Relative entries are resolved against the project root."
 
 (define-error 'tlaplus-tool-missing "TLA+ tool not found")
 
+;;;; Settings and environment carried between buffers
+
+;; Tools are often run from buffers other than the one a command was
+;; given in: run buffers, hidden output buffers, temporary buffers.
+;; Packages such as envrc and buffer-env make `process-environment' and
+;; `exec-path' buffer-local, and .dir-locals.el makes the tlaplus
+;; options buffer-local, so a plain `with-current-buffer' loses them.
+
+(defun tlaplus--local-settings ()
+  "Return the current buffer's settings, to carry to other buffers.
+An alist of the buffer-local values of `process-environment', the
+variable `exec-path' and the tlaplus user options."
+  (cl-loop for (var . val) in (buffer-local-variables)
+           when (or (memq var '(process-environment exec-path))
+                    (and (string-prefix-p "tlaplus-" (symbol-name var))
+                         (custom-variable-p var)))
+           collect (cons var val)))
+
+(defun tlaplus--apply-settings (settings)
+  "Make SETTINGS, from `tlaplus--local-settings', local to this buffer."
+  (pcase-dolist (`(,var . ,val) settings)
+    (set (make-local-variable var) val)))
+
+(defmacro tlaplus--with-environment (buffer &rest body)
+  "Evaluate BODY in BUFFER with the caller's process environment.
+Like `with-current-buffer', except that `process-environment' and the
+variable `exec-path' keep the values they have where this is called, even when
+those are buffer-local there."
+  (declare (indent 1) (debug t))
+  (let ((env (make-symbol "env")) (path (make-symbol "path")))
+    `(let ((,env process-environment) (,path exec-path))
+       (with-current-buffer ,buffer
+         (let ((process-environment ,env) (exec-path ,path))
+           ,@body)))))
+
+(defmacro tlaplus--with-temp-buffer (&rest body)
+  "Like `with-temp-buffer', with the caller's process environment for BODY.
+See `tlaplus--with-environment'."
+  (declare (indent 0) (debug t))
+  (let ((buffer (make-symbol "buffer")))
+    `(let ((,buffer (generate-new-buffer " *temp*" t)))
+       (unwind-protect
+           (tlaplus--with-environment ,buffer ,@body)
+         (and (buffer-name ,buffer) (kill-buffer ,buffer))))))
+
 (defun tlaplus--tool-spec (tool)
   "Return the (PROGRAM CLASS) entry for TOOL or signal an error."
   (or (alist-get tool tlaplus-tool-programs)

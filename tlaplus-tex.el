@@ -87,7 +87,7 @@ For example \"-number\" (number lines) or \"-ptSize\" \"11\"."
 Return the output; signal `tlaplus-tex-error' with it on failure."
   (let ((default-directory (file-name-as-directory dir))
         (process-environment (tlaplus-tex-environment)))
-    (with-temp-buffer
+    (tlaplus--with-temp-buffer
       (setq default-directory (file-name-as-directory dir))
       (let ((code (apply #'process-file program nil t nil args)))
         (unless (eql code 0)

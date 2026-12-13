@@ -360,7 +360,7 @@ PARAMS are the block's header arguments (:module, :extends)."
   (tlaplus-ob--with-module spec body params
     (let* ((dir (file-name-directory spec))
            (cmd (let ((default-directory dir)) (tlaplus-pcal-command spec))))
-      (with-temp-buffer
+      (tlaplus--with-temp-buffer
         (setq default-directory dir)
         (let ((code (apply #'process-file (car cmd) nil t nil (cdr cmd))))
           (unless (eql code 0)

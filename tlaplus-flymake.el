@@ -122,7 +122,7 @@ it to."
          (stderr-p (eq (tlaplus-parser-stream parser) 'stderr))
          (stderr (and stderr-p (make-temp-file "tlaplus-parse-stderr-"))))
     (unwind-protect
-        (with-temp-buffer
+        (tlaplus--with-temp-buffer
           (setq default-directory dir)
           (let* ((process-environment (cdr invocation))
                  (code (apply #'process-file (car (car invocation)) nil

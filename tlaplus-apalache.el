@@ -308,6 +308,8 @@ Buffers without type annotations are not checked."
            (staged (tlaplus-apalache--stage file (tlaplus--library-directories dir)
                                             (expand-file-name "modules" tmpdir)))
            (default-directory dir)
+           ;; This buffer's environment, which may be buffer-local.
+           (compilation-environment process-environment)
            (compilation-buffer-name-function (lambda (_) "*tlaplus-apalache*")))
       (compilation-start
        (concat

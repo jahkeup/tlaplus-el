@@ -192,6 +192,64 @@
           (should (eq (tlaplus-result-status (car done)) 'error)))
       (kill-buffer buf))))
 
+;;;; Settings of the buffer a run starts from
+
+(defmacro tlaplus-tlc-test-with-local-tools (dir &rest body)
+  "Run BODY in a buffer whose own `exec-path' has a fake tlc in DIR.
+Like envrc or buffer-env, the buffer also has a local
+`process-environment', and like .dir-locals.el a local
+`tlaplus-tlc-arguments'.  The fake tlc prints its arguments and
+TLAPLUS_TEST_ENV."
+  (declare (indent 1) (debug t))
+  `(tlaplus-test-with-temp-dir ,dir
+     (let ((tlc (expand-file-name "tlc" ,dir)))
+       (write-region "#!/bin/sh\necho \"args: $* env: $TLAPLUS_TEST_ENV\"\n"
+                     nil tlc nil 'silent)
+       (set-file-modes tlc #o755))
+     (let ((tlaplus-tools-jar nil) (tlaplus-use-nix nil))
+       (with-temp-buffer
+         (setq default-directory ,dir)
+         (setq-local exec-path (cons ,dir exec-path))
+         (setq-local process-environment
+                     (cons "TLAPLUS_TEST_ENV=local" process-environment))
+         (setq-local tlaplus-tlc-arguments '("-workers" "7"))
+         ,@body))))
+
+(ert-deftest tlaplus-tlc-test-async-run-inherits-buffer-settings ()
+  (tlaplus-tlc-test-with-local-tools dir
+    (let* ((done nil)
+           (model (tlaplus-model-create :spec (expand-file-name "A.tla" dir)))
+           (wait (lambda (buf)
+                   (with-timeout (10 (error "Run did not finish"))
+                     (while (not done) (accept-process-output nil 0.05)))
+                   (with-current-buffer buf (buffer-string))))
+           (buf (tlaplus-tlc-run (list model) :display nil
+                                 :callback (lambda (rs) (setq done rs)))))
+      (unwind-protect
+          (progn
+            (should (string-match-p "args: -workers 7 .*A\\.tla env: local"
+                                    (funcall wait buf)))
+            (should (eq (tlaplus-result-status (car done)) 'pass))
+            ;; A rerun from elsewhere keeps the settings of the first.
+            (setq done nil)
+            (with-temp-buffer
+              (setq tlaplus--last-run
+                    (list (list model) :callback (lambda (rs) (setq done rs))
+                          :display nil))
+              (tlaplus-tlc-rerun))
+            (should (string-match-p "args: -workers 7 .* env: local"
+                                    (funcall wait buf))))
+        (kill-buffer buf)))))
+
+(ert-deftest tlaplus-tlc-test-sync-run-inherits-buffer-settings ()
+  (tlaplus-tlc-test-with-local-tools dir
+    (let ((r (tlaplus-tlc-run-sync
+              (tlaplus-model-create :spec (expand-file-name "A.tla" dir)))))
+      (should (eq (tlaplus-result-status r) 'pass))
+      (should (string-match-p "args: -workers 7 .* env: local"
+                              (with-current-buffer " *tlaplus-output*"
+                                (buffer-string)))))))
+
 ;;;; Running the real tools
 
 (ert-deftest tlaplus-tlc-test-real-tlc ()

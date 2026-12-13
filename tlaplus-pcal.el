@@ -80,7 +80,7 @@ The buffer is saved first and reverted afterwards, keeping point."
          (col (current-column))
          (start (window-start))
          code output)
-    (with-current-buffer out
+    (tlaplus--with-environment out
       (setq default-directory (file-name-directory file))
       (erase-buffer)
       (setq code (apply #'process-file (car cmd) nil t nil (cdr cmd)))

@@ -335,7 +335,7 @@ LIBRARY is a module directory to add."
              (default-directory dir)
              (cmd (tlaplus-pcal-command file name))
              (out nil)
-             (code (with-temp-buffer
+             (code (tlaplus--with-temp-buffer
                      (setq default-directory dir)
                      (prog1 (apply #'process-file (car cmd) nil t nil (cdr cmd))
                        (setq out (buffer-string)))))
@@ -351,7 +351,7 @@ LIBRARY is a module directory to add."
           (setq ok nil))
         (write-region (replace-regexp-in-string "x := x \\+ 1;" "x := ;" tlaplus-doctor--pluscal)
                       nil file nil 'silent)
-        (let* ((out (with-temp-buffer
+        (let* ((out (tlaplus--with-temp-buffer
                       (setq default-directory dir)
                       (apply #'process-file (car cmd) nil t nil (cdr cmd))
                       (buffer-string)))
@@ -404,7 +404,7 @@ LIBRARY is a module directory to add."
       (tlaplus-doctor--with-dir dir
         (let* ((file (tlaplus-doctor--write dir "DoctorTypes.tla" tlaplus-doctor--type-error))
                (default-directory dir)
-               (out (with-temp-buffer
+               (out (tlaplus--with-temp-buffer
                       (setq default-directory dir)
                       (apply #'process-file
                              (car (tlaplus-tool-command 'apalache)) nil t nil

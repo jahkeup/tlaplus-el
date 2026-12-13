@@ -121,6 +121,14 @@ ERT, or as a Babel result.
   `default-directory`.** A reused hidden output buffer keeps the directory of
   whoever created it. Set `default-directory` *inside*
   `with-current-buffer`.
+- **`process-environment`, `exec-path` and the options can be
+  buffer-local** (envrc, buffer-env, `.dir-locals.el`). A `let` of a
+  buffer-local variable binds only that buffer's value, so it is lost
+  after `with-current-buffer`. Start processes in other buffers with
+  `tlaplus--with-environment` or `tlaplus--with-temp-buffer`. A buffer
+  that builds commands later (the run buffer, the REPL) gets
+  `tlaplus--local-settings` applied. `compilation-start` reads
+  `compilation-environment` from the caller, so bind that instead.
 - **Code inside `with-temp-buffer` runs in that buffer.** Look up Org named
   blocks, buffer-local settings and so on before entering it (an Org Babel
   `:cfg` bug).
