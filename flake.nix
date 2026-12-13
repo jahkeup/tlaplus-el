@@ -313,6 +313,8 @@
         };
         compile-emacs30 = s.mkCheck "compile-emacs30" s.toolchains.emacs30 "compile" { };
         lint = s.mkCheck "lint" s.toolchains.emacs31 "compile lint" { };
+        # checkdoc's wording rules differ between releases; lint on the floor too.
+        lint-emacs30 = s.mkCheck "lint-emacs30" s.toolchains.emacs30 "compile lint" { };
         # The Info manual builds without warnings.
         info = s.mkCheck "info" s.toolchains.emacs31 "info" { };
         # The disposable session: works, and leaves HOME and TMPDIR clean.
@@ -352,6 +354,7 @@
         test = s.mkApp "test" s.toolchains.emacs31 "test";
         test-emacs30 = s.mkApp "test-emacs30" s.toolchains.emacs30 "test";
         lint = s.mkApp "lint" s.toolchains.emacs31 "lint";
+        lint-emacs30 = s.mkApp "lint-emacs30" s.toolchains.emacs30 "lint";
         # nix run .#try [-- -nw | -- FILE...]: a disposable, provisioned Emacs.
         try = {
           type = "app";
