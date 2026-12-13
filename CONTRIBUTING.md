@@ -35,8 +35,15 @@ trusting a green run.
 - **Naming.** Everything is prefixed `tlaplus-`, and internal names use
   `tlaplus--`. The only exceptions are names that Org Babel dictates
   (`org-babel-execute:tlaplus`, ...).
-- `lexical-binding: t`. Docstrings pass checkdoc, and the compile treats
-  warnings as errors.
+- `lexical-binding: t`. Docstrings pass checkdoc (on Emacs 30 and 31),
+  and the compile treats warnings as errors.
+- **File headers.** Every package file has the copyright line, `Author:`,
+  the GPL boilerplate above `;;; Commentary:` and, when written with AI
+  assistance, `;; Assisted-by: AGENT:MODEL` below `Author:`, as MELPA
+  asks. Copy the header of an existing file.
+- **Nothing happens on load.** Loading the package or its autoloads only
+  registers modes and commands. Hooks into other packages, external
+  programs and network access (such as Nix) are the user's to enable.
 - **Prefer existing Emacs mechanisms** (compilation-mode, Flymake,
   `project.el`, Babel, AUCTeX hooks) to new UI.
 - **Check local-variable safety.** A new option that chooses programs or
