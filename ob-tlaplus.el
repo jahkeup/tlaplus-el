@@ -113,7 +113,7 @@
       "Spec"))
 
 (defun tlaplus-ob--wrapped-lines (body params)
-  "Return how many lines wrapping BODY per PARAMS adds before it."
+  "Return the number of lines put before BODY when wrapping it per PARAMS."
   (cond ((string-match-p tlaplus-ob--module-re body) 0)
         ((tlaplus-ob--param params :extends) 2)
         (t 1)))

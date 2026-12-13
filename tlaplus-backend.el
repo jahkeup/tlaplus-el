@@ -208,7 +208,7 @@ Java TLC of TLA+ 1.8) or `tla-rs'."
   :safe #'tlaplus--registered-checker-p)
 
 (defun tlaplus-checker-get (&optional name)
-  "Return the checker NAME, by default the one `tlaplus-checker' selects."
+  "Return the checker NAME, by default the one named by `tlaplus-checker'."
   (let ((name (or name tlaplus-checker)))
     (or (alist-get name tlaplus-checkers)
         (user-error "Unknown TLA+ checker: %S (see `tlaplus-checkers')" name))))
@@ -422,7 +422,7 @@ standard error holds it.  DOCUMENTATION describes it."
   name)
 
 (defun tlaplus-parser-get (&optional name)
-  "Return the parser NAME, by default the one `tlaplus-parser' selects."
+  "Return the parser NAME, by default the one named by `tlaplus-parser'."
   (let ((name (or name tlaplus-parser)))
     (or (alist-get name tlaplus-parsers)
         (user-error "Unknown TLA+ parser: %S (see `tlaplus-parsers')" name))))

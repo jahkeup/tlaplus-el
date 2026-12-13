@@ -181,7 +181,7 @@ BODY returns (STATUS SUMMARY [DETAIL]); an error is a failure."
     (tlaplus-tool-missing nil)))
 
 (defun tlaplus-doctor--installed-p (tool)
-  "Return non-nil if TOOL runs without fetching it through Nix."
+  "Return non-nil if TOOL can run without fetching it through Nix."
   (let ((tlaplus-use-nix nil))
     (tlaplus-tool-available-p tool)))
 
