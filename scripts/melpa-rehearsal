@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# melpa-rehearsal -- build recipes/tlaplus with a current MELPA checkout,
+# as MELPA's CONTRIBUTING asks before submitting, and install the result
+# in a clean Emacs (scripts/melpa-smoke.el).
+#
+# Usage:
+#   scripts/nix-run scripts/melpa-rehearsal          # Emacs 31
+#   NIX_SHELL=emacs30 scripts/nix-run scripts/melpa-rehearsal
+#
+# The recipe's file selection is kept; only its source is pointed at this
+# checkout's current branch, so commit first: uncommitted changes are not
+# built.  Needs network access to clone MELPA, Emacs and makeinfo.
+# Everything happens in a temporary directory, removed on exit
+# (TLAPLUS_REHEARSAL_KEEP=1 keeps it).
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+emacs="${EMACS:-emacs}"
+branch="$(git -C "$root" symbolic-ref --short HEAD)"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/tlaplus-melpa.XXXXXX")"
+cleanup() {
+  if [ -n "${TLAPLUS_REHEARSAL_KEEP:-}" ]; then
+    echo "melpa-rehearsal: kept $work" >&2
+  else
+    rm -rf "$work"
+  fi
+}
+trap cleanup EXIT
+
+if [ -n "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
+  echo "melpa-rehearsal: uncommitted changes are not part of the build" >&2
+fi
+
+git clone --quiet --depth 1 https://github.com/melpa/melpa.git "$work/melpa"
+echo "MELPA at $(git -C "$work/melpa" log -1 --format='%h (%cs)')"
+
+# The same recipe, fetched from this checkout instead of GitHub.
+sed -e "s|:fetcher github :repo \"jahkeup/tlaplus-el\"|:fetcher git :url \"$root\" :branch \"$branch\"|" \
+  "$root/recipes/tlaplus" >"$work/melpa/recipes/tlaplus"
+if ! grep -q ':fetcher git ' "$work/melpa/recipes/tlaplus"; then
+  echo "melpa-rehearsal: unexpected recipe; update this script" >&2
+  exit 1
+fi
+
+make -C "$work/melpa" recipes/tlaplus EMACS="$emacs"
+
+archive="$(ls "$work"/melpa/packages/tlaplus-*.tar)"
+echo "Built $(basename "$archive")"
+
+# A clean Emacs with an empty HOME.
+mkdir -p "$work/home"
+HOME="$work/home" TLAPLUS_ARCHIVE="$archive" \
+  "$emacs" -Q --batch -l "$root/scripts/melpa-smoke.el"
