@@ -95,6 +95,7 @@ wired-up buffers:
 (add-hook 'tlaplus-mode-hook #'tlaplus-flymake-setup)
 (add-hook 'tlaplus-mode-hook #'tlaplus-apalache-flymake-setup) ; with Apalache
 (add-hook 'hack-local-variables-hook #'tlaplus-dev-mode-maybe)
+(add-hook 'LaTeX-mode-hook #'tlaplus-auctex-setup) ; TLA+ in AUCTeX documents
 ```
 
 ### The TLA+ tools
@@ -432,8 +433,9 @@ TLATeX needs a TeX installation (`latex`, `pdflatex`; images also use
 * `tlaplus-tex-typeset` and `tlaplus-tex-render` typeset TLA+ or PlusCal
   as LaTeX, or as an SVG/PDF image, for use from Lisp.
 * LaTeX documents that `\usepackage{tlatex}` and write TLA+ in `tla`,
-  `pcal` or `ppcal` environments get AUCTeX support once AUCTeX opens them:
-  the environments are known and treated as verbatim, and `C-c C-c TLATeX`
+  `pcal` or `ppcal` environments get AUCTeX support with
+  `(add-hook 'LaTeX-mode-hook #'tlaplus-auctex-setup)`: the environments
+  are known and treated as verbatim, and `C-c C-c TLATeX`
   typesets them in place (TLATeX adds a `tlatex` environment after each;
   running it again updates them) and puts `tlatex.sty` beside the
   document if it has none, so the next LaTeX run builds. Without AUCTeX,

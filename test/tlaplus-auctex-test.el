@@ -6,14 +6,14 @@
 (require 'tlaplus-auctex)
 
 (defvar TeX-parse-self)
+(defvar LaTeX-mode-hook)
 (defvar TeX-auto-save)
 (declare-function TeX-update-style "tex" (&optional force))
 (declare-function TeX-command "tex" (name file-fn &optional override-confirm))
 
 (defun tlaplus-auctex-test--available-p ()
   "Return non-nil if AUCTeX can be loaded."
-  (and (require 'tex nil t) (require 'latex nil t)
-       (memq #'tlaplus-auctex-setup LaTeX-mode-hook)))
+  (and (require 'tex nil t) (require 'latex nil t)))
 
 (defmacro tlaplus-auctex-test-with-document (&rest body)
   "Run BODY visiting a LaTeX document that uses the tlatex package."
@@ -24,13 +24,19 @@
            (TeX-auto-save nil))
        (write-region "\\documentclass{article}\n\\usepackage{tlatex}\n\\begin{document}\n\\begin{tla}\nNext == /\\ x' = x + 1\n\\end{tla}\n\\end{document}\n"
                      nil file)
-       (let ((buf (find-file-noselect file)))
+       (let ((buf (let ((LaTeX-mode-hook (list #'tlaplus-auctex-setup)))
+                    (find-file-noselect file))))
          (unwind-protect
              (with-current-buffer buf
                (TeX-update-style t)
                ,@body)
            (with-current-buffer buf (set-buffer-modified-p nil))
            (kill-buffer buf))))))
+
+(ert-deftest tlaplus-auctex-test-opt-in ()
+  ;; Loading the package must not change how AUCTeX behaves.
+  (should-not (and (boundp 'LaTeX-mode-hook)
+                   (memq #'tlaplus-auctex-setup (default-value 'LaTeX-mode-hook)))))
 
 (ert-deftest tlaplus-auctex-test-setup ()
   (skip-unless (tlaplus-auctex-test--available-p))

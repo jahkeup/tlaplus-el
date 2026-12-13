@@ -44,6 +44,7 @@
 (add-hook 'tlaplus-mode-hook #'tlaplus-flymake-setup)
 (add-hook 'tlaplus-mode-hook #'tlaplus-apalache-flymake-setup)
 (add-hook 'hack-local-variables-hook #'tlaplus-dev-mode-maybe)
+(add-hook 'LaTeX-mode-hook #'tlaplus-auctex-setup)
 (add-hook 'prog-mode-hook #'eldoc-mode)
 
 ;; Tree-sitter highlighting (the grammar is provided by Nix).

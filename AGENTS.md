@@ -233,9 +233,11 @@ ERT, or as a Babel result.
 
 ### AUCTeX
 
-- Setup runs from `LaTeX-mode-hook` (autoloaded `add-hook`). package-lint
-  discourages `with-eval-after-load` in packages. AUCTeX runs the hook
-  before it applies a document's styles, so the style hook is in place for
+- Setup is opt-in: users add `tlaplus-auctex-setup` to `LaTeX-mode-hook`.
+  Loading the package must not change AUCTeX (MELPA discourages
+  activation on load), and package-lint discourages
+  `with-eval-after-load`. AUCTeX runs the hook before it applies a
+  document's styles, so the style hook is in place for
   `\usepackage{tlatex}`. Setup must stay idempotent.
 - The `tla`/`pcal`/`ppcal` environments are verbatim
   (`LaTeX-verbatim-environments-local`), so AUCTeX does not treat TLA+ as

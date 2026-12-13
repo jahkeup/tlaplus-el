@@ -29,8 +29,13 @@
 ;;   typesets the master file's environments in place, and puts
 ;;   tlatex.sty next to it so the following LaTeX run finds it.
 ;;
-;; It is set up from `LaTeX-mode-hook', i.e. when AUCTeX opens a LaTeX
-;; document.
+;; Enable it from `LaTeX-mode-hook', so it is set up when AUCTeX opens
+;; a LaTeX document:
+;;
+;;   (add-hook \='LaTeX-mode-hook #\='tlaplus-auctex-setup)
+;;
+;; AUCTeX runs the hook before it applies a document's styles, so the
+;; style hook is in place when \usepackage{tlatex} is seen.
 
 ;;; Code:
 
@@ -94,16 +99,12 @@ written when the document's directory has none."
 
 ;;;###autoload
 (defun tlaplus-auctex-setup ()
-  "Register TLATeX's style hook and command with AUCTeX."
+  "Register TLATeX's style hook and command with AUCTeX.
+Intended for `LaTeX-mode-hook'; running it again changes nothing."
   (TeX-add-style-hook "tlatex" #'tlaplus-auctex-style-hook :latex)
   (unless (assoc (car tlaplus-auctex-command) TeX-command-list)
     (setq TeX-command-list (append TeX-command-list
                                    (list tlaplus-auctex-command)))))
-
-;; AUCTeX runs this before it applies a document's styles, so the style
-;; hook is in place when \usepackage{tlatex} is seen.
-;;;###autoload
-(add-hook 'LaTeX-mode-hook #'tlaplus-auctex-setup)
 
 (provide 'tlaplus-auctex)
 ;;; tlaplus-auctex.el ends here

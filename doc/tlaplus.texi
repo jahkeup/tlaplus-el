@@ -159,7 +159,10 @@ implementation-code commands in wired-up buffers (@pxref{Projects}):
 
 Everything is autoloaded: @file{.tla} files open in
 @code{tlaplus-mode}, TLC models in @code{tlaplus-cfg-mode}, and the
-Org Babel, AUCTeX and ERT integrations load when first used.
+Org Babel and ERT integrations load when first used.  AUCTeX support
+is enabled with
+@code{(add-hook 'LaTeX-mode-hook #'tlaplus-auctex-setup)}
+(@pxref{TLATeX}).
 
 @node The tools
 @section The tools
@@ -631,7 +634,9 @@ a PDF, shaded by default (@code{tlaplus-tex-module-arguments}).
 or an SVG or PDF image, of a piece of TLA+ or PlusCal.
 @item
 @cindex AUCTeX
-In LaTeX documents that load the @code{tlatex} package, AUCTeX
+@findex tlaplus-auctex-setup
+With @code{tlaplus-auctex-setup} on @code{LaTeX-mode-hook}, in LaTeX
+documents that load the @code{tlatex} package, AUCTeX
 (@pxref{Top,,, auctex, The AUCTeX Manual}) knows the @code{tla},
 @code{pcal} and @code{ppcal} environments and leaves their contents
 alone.  @kbd{C-c C-c TLATeX} typesets them in place, and running it
