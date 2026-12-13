@@ -161,12 +161,15 @@ reads. Add the parser to `tlaplus-conformance-parsers`.
 - `recipes/tlaplus` uses MELPA's default file selection. `test/` and the
   Markdown files stay out; `checks.melpa` builds the package exactly that
   way.
-- Before submitting or changing the recipe, run
-  `scripts/nix-run scripts/melpa-rehearsal` (and with `NIX_SHELL=emacs30`).
-  It builds the recipe from the committed branch with a fresh MELPA
-  checkout, installs the archive with `package-install-file` into a clean
-  Emacs and checks what users get out of the box (`scripts/melpa-smoke.el`):
-  autoloads, modes, the manual, and that nothing else is loaded or enabled.
-  It needs the network, so it is not a flake check.
+- `scripts/nix-run scripts/melpa-rehearsal` (and with `NIX_SHELL=emacs30`)
+  runs MELPA's own workflow. It lints with the latest upstream
+  package-lint, builds the recipe from the current commit with a fresh
+  MELPA checkout, installs the archive with `package-install-file` into a
+  clean Emacs, and checks what users get out of the box
+  (`scripts/melpa-smoke.el`): autoloads, modes, the manual, and that
+  nothing else is loaded or enabled. It needs the network, so it is not a
+  flake check. CI's `melpa` job runs it after the flake checks on every
+  push to `main` and weekly, so upstream changes that break the package
+  show up without a commit. Run it yourself before changing the recipe.
 - The `Package-Requires` line in `tlaplus.el` is the only dependency
   declaration: `((emacs "30.1"))`.

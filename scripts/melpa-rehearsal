@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# melpa-rehearsal -- build recipes/tlaplus with a current MELPA checkout,
-# as MELPA's CONTRIBUTING asks before submitting, and install the result
-# in a clean Emacs (scripts/melpa-smoke.el).
+# melpa-rehearsal -- lint with the latest upstream package-lint, build
+# recipes/tlaplus with a current MELPA checkout, as MELPA's CONTRIBUTING
+# asks before submitting, and install the result in a clean Emacs
+# (scripts/melpa-smoke.el).  CI runs it on main and weekly, to notice when
+# upstream changes break the package's build or integration.
 #
 # Usage:
 #   scripts/nix-run scripts/melpa-rehearsal          # Emacs 31
 #   NIX_SHELL=emacs30 scripts/nix-run scripts/melpa-rehearsal
 #
 # The recipe's file selection is kept; only its source is pointed at this
-# checkout's current branch, so commit first: uncommitted changes are not
-# built.  Needs network access to clone MELPA, Emacs and makeinfo.
+# checkout's current commit, so commit first: uncommitted changes are not
+# built.  The commit must be on a branch (MELPA's builder clones the
+# repository, which copies branches only).  Needs network access to clone
+# MELPA and package-lint, Emacs and makeinfo.
 # Everything happens in a temporary directory, removed on exit
 # (TLAPLUS_REHEARSAL_KEEP=1 keeps it).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 emacs="${EMACS:-emacs}"
-branch="$(git -C "$root" symbolic-ref --short HEAD)"
+if ! branch="$(git -C "$root" symbolic-ref --quiet --short HEAD)"; then
+  echo "melpa-rehearsal: HEAD is detached; check out a branch" >&2
+  exit 1
+fi
+commit="$(git -C "$root" rev-parse HEAD)"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/tlaplus-melpa.XXXXXX")"
 cleanup() {
@@ -32,11 +40,25 @@ if [ -n "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
   echo "melpa-rehearsal: uncommitted changes are not part of the build" >&2
 fi
 
+# The package-lint MELPA's reviewers use, rather than the pinned one.
+git clone --quiet --depth 1 https://github.com/purcell/package-lint.git "$work/package-lint"
+echo "package-lint at $(git -C "$work/package-lint" log -1 --format='%h (%cs)')"
+(
+  cd "$root"
+  files=()
+  for f in *.el; do
+    case "$f" in *-pkg.el | *-autoloads.el) ;; *) files+=("$f") ;; esac
+  done
+  "$emacs" -Q --batch -L "$work/package-lint" -L . \
+    --eval '(message "Using %s" (locate-library "package-lint"))' \
+    -l test/tlaplus-lint.el -f tlaplus-lint-package "${files[@]}"
+)
+
 git clone --quiet --depth 1 https://github.com/melpa/melpa.git "$work/melpa"
 echo "MELPA at $(git -C "$work/melpa" log -1 --format='%h (%cs)')"
 
-# The same recipe, fetched from this checkout instead of GitHub.
-sed -e "s|:fetcher github :repo \"jahkeup/tlaplus-el\"|:fetcher git :url \"$root\" :branch \"$branch\"|" \
+# The same recipe, fetched from this checkout's commit instead of GitHub.
+sed -e "s|:fetcher github :repo \"jahkeup/tlaplus-el\"|:fetcher git :url \"$root\" :branch \"$branch\" :commit \"$commit\"|" \
   "$root/recipes/tlaplus" >"$work/melpa/recipes/tlaplus"
 if ! grep -q ':fetcher git ' "$work/melpa/recipes/tlaplus"; then
   echo "melpa-rehearsal: unexpected recipe; update this script" >&2

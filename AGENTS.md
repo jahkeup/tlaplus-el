@@ -366,7 +366,7 @@ NIX_SHELL=tla-rs scripts/nix-run make conformance   # implementations against TL
 make doctor                              # (in a Nix shell) the installed tools, probed as users would
 nix run .#try                            # the disposable, provisioned Emacs users evaluate with
 nix flake check -L                       # everything, sandboxed, plus the MELPA-style build
-scripts/nix-run scripts/melpa-rehearsal  # (network) MELPA's own build of the recipe, installed in a clean Emacs
+scripts/nix-run scripts/melpa-rehearsal  # (network) upstream package-lint, MELPA's build of the recipe, a clean install; CI runs it on main and weekly
 ```
 
 - Tests that need tools (TLC, SANY, TeX, dvisvgm, AUCTeX, grammar, tla-rs)

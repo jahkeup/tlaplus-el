@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly, so changes outside the repository (MELPA, package-lint, the
+  # runners) that break the build or the MELPA integration are noticed.
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -44,3 +49,39 @@ jobs:
       # conformance suites, the doctor, the manual, the disposable session
       # and a MELPA-style build.
       - run: nix flake check -L
+
+  # MELPA's own workflow, after the project's checks: the latest upstream
+  # package-lint, the recipe built with a fresh MELPA checkout, and the
+  # archive installed in a clean Emacs (scripts/melpa-rehearsal).  It
+  # depends on upstream services, so it runs on main and weekly, not on
+  # pull requests.
+  melpa:
+    needs: flake-check
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        # The dev shells: Emacs 31, and Emacs 30 (the minimum).
+        shell: [default, emacs30]
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history, with main checked out as a branch: MELPA's
+      # builder clones this repository and checks out the commit.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The store flake-check saved; this job only reads it.
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          save: false
+
+      - run: scripts/nix-run scripts/melpa-rehearsal
+        env:
+          NIX_SHELL: ${{ matrix.shell }}
