@@ -68,9 +68,11 @@ ERT, or as a Babel result.
   2. With a program name: that program on `exec-path`.
   3. With a class but no program: the Java and jar parsed from an
      installed tla2tools wrapper script (`tlaplus-wrapper-java-command`).
-  4. `nix shell` on `tlaplus-nix-installable` (Java tools) or on
-     `tlaplus-nix-tool-installables` (others), unless `tlaplus-use-nix`
-     is nil.
+  4. Only when `tlaplus-use-nix` is non-nil (it is nil by default):
+     `nix shell` on `tlaplus-nix-installable` (Java tools) or on
+     `tlaplus-nix-tool-installables` (others), or `nix develop` on
+     `tlaplus-nix-installable` for every tool without its own entry
+     when `tlaplus-nix-subcommand` is `develop`.
 
   A tool with a nil class never uses the jar or the `tlaplus18` installable.
 - **Classification.** Exit 0 means pass, unless an `Error:` line is present.
@@ -79,7 +81,8 @@ ERT, or as a Babel result.
   releases exit 0 on violations, so known violation messages still mean
   fail. The message is the first `Error:` paragraph, joined into one line.
 - **Safety of file-local values.** Anything that chooses which program runs
-  (`tlaplus-tools-jar`, `tlaplus-nix-installable`, `tlaplus-use-nix t`), or
+  (`tlaplus-tools-jar`, `tlaplus-nix-installable`, `tlaplus-nix-subcommand`,
+  any non-nil `tlaplus-use-nix`), or
   what arguments it gets (TLC/pcal arguments, `:args`, `:command`, string
   metadirs), must not be `:safe`. Registered checker and parser names are
   safe, because they only select programs the user configured. Model

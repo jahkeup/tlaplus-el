@@ -184,11 +184,26 @@ are the wrappers of nixpkgs' @code{tlaplus18} package: @command{tlc},
 For classes without a wrapper (TLATeX's LaTeX mode), with the Java and
 jar named by an installed wrapper.
 @item
-Through @command{nix shell nixpkgs#tlaplus18} when
-@code{tlaplus-use-nix} allows it (by default, only if nothing else
-was found).  @code{tlaplus-nix-installable} pins another source, for
-example the project's own flake.
+Through Nix, only if you enable it: with @code{tlaplus-use-nix} set to
+@code{auto} when nothing else was found, with @code{t} always.  The
+tools are run with @command{nix shell nixpkgs#tlaplus18}, which
+fetches them on first use.
 @end enumerate
+
+@cindex direnv
+@cindex Nix flakes
+@cindex project tools
+@vindex tlaplus-nix-subcommand
+A project that pins its tools, for example in a Nix flake's dev
+shell, is best used with direnv (@samp{use flake} in @file{.envrc})
+and the envrc or buffer-env package.  They give each buffer the
+project's @env{PATH}, so its tools are found as installed programs, by
+runs, Flymake, Babel and the REPL alike.  Without direnv, set
+@code{tlaplus-use-nix} and point @code{tlaplus-nix-installable} at the
+project's flake: @samp{.#tlaplus} for a package, or @samp{.} with
+@code{tlaplus-nix-subcommand} set to @code{develop} for its default
+dev shell.  Relative flakes are looked up from the spec's directory
+upwards.
 
 @vindex tlaplus-library-path
 Modules outside a spec's directory, such as the CommunityModules, are
@@ -681,8 +696,9 @@ Common problems:
 @table @asis
 @item ``TLA+ tool not found''
 Install the tools (for example @command{nix profile install
-nixpkgs#tlaplus18}), set @code{tlaplus-tools-jar}, or allow
-@code{tlaplus-use-nix}.
+nixpkgs#tlaplus18}), set @code{tlaplus-tools-jar}, or enable
+@code{tlaplus-use-nix}.  If the project's environment provides them
+(direnv), make sure envrc or buffer-env is enabled.
 @item Modules not found
 Add their directory to @code{tlaplus-library-path}.
 @item Apalache passes an obviously wrong inductive invariant
@@ -704,6 +720,7 @@ All options are in the @code{tlaplus} group (@kbd{M-x customize-group
 @item tlaplus-tools-jar
 @itemx tlaplus-tool-programs
 @itemx tlaplus-use-nix
+@itemx tlaplus-nix-installable
 Where the tools come from.  @xref{The tools}.
 @item tlaplus-library-path
 Extra module directories.
@@ -769,6 +786,10 @@ The CommunityModules: @uref{https://github.com/tlaplus/CommunityModules}.
 @item
 TLAPS, the proof system: @uref{https://proofs.tlapl.us/}.
 @item
+direnv: @uref{https://direnv.net/}, with Emacs through envrc
+(@uref{https://github.com/purcell/envrc}) or buffer-env
+(@uref{https://elpa.gnu.org/packages/buffer-env.html}).
+
 Apalache: @uref{https://apalache-mc.org/docs/}, in particular running
 it (@uref{https://apalache-mc.org/docs/apalache/running.html}), its
 type checker (@uref{https://apalache-mc.org/docs/apalache/typechecker-snowcat.html},

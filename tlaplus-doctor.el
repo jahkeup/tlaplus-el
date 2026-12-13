@@ -174,7 +174,7 @@ BODY returns (STATUS SUMMARY [DETAIL]); an error is a failure."
   (condition-case nil
       (let ((cmd (tlaplus-tool-command tool)))
         (cond ((equal (car cmd) tlaplus-nix-program)
-               (format "via nix shell %s" (nth 4 cmd)))
+               (format "via nix %s %s" (nth 3 cmd) (nth 4 cmd)))
               ((member "-cp" cmd)
                (format "%s with %s" (car cmd) (nth (1+ (cl-position "-cp" cmd :test #'equal)) cmd)))
               (t (or (executable-find (car cmd) t) (car cmd)))))
@@ -438,8 +438,10 @@ LIBRARY is a module directory to add."
                             (if (locate-library "tex") "TLATeX documents supported"
                               "not installed (optional)"))
     (tlaplus-doctor--record section "Nix" 'info
-                            (format "tlaplus-use-nix %s, nix %s" tlaplus-use-nix
-                                    (if (executable-find tlaplus-nix-program) "found" "not found")))))
+                            (format "tlaplus-use-nix %s (nix %s), nix %s"
+                                    tlaplus-use-nix tlaplus-nix-subcommand
+                                    (if (executable-find tlaplus-nix-program t)
+                                        "found" "not found")))))
 
 ;;;; Driver
 

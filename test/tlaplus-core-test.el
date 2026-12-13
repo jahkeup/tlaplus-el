@@ -61,6 +61,35 @@
       (let ((tlaplus-use-nix nil))
         (should-error (tlaplus-tool-command 'tlc) :type 'tlaplus-tool-missing)))))
 
+(ert-deftest tlaplus-core-test-nix-is-opt-in ()
+  (should-not (default-value 'tlaplus-use-nix))
+  (tlaplus-test-with-temp-dir dir
+    (let ((exec-path (list dir)) (tlaplus-tools-jar nil))
+      (write-region "#!/bin/sh\n" nil (expand-file-name "nix" dir))
+      (set-file-modes (expand-file-name "nix" dir) #o755)
+      ;; Nix is installed, but nothing is fetched unless asked for.
+      (should-error (tlaplus-tool-command 'tlc) :type 'tlaplus-tool-missing))))
+
+(ert-deftest tlaplus-core-test-nix-develop ()
+  (tlaplus-test-with-temp-dir dir
+    (let ((exec-path (list dir))
+          (tlaplus-tools-jar nil)
+          (tlaplus-use-nix 'auto)
+          (tlaplus-nix-subcommand 'develop)
+          (tlaplus-nix-installable ".")
+          (tlaplus-nix-tool-installables '((everystate . ".#everystate"))))
+      (write-region "#!/bin/sh\n" nil (expand-file-name "nix" dir))
+      (set-file-modes (expand-file-name "nix" dir) #o755)
+      (should (equal (tlaplus-tool-command 'tlc "M")
+                     '("nix" "--extra-experimental-features" "nix-command flakes"
+                       "develop" "." "--command" "tlc" "M")))
+      ;; A dev shell provides the other tools too...
+      (should (equal (nthcdr 3 (tlaplus-tool-command 'apalache))
+                     '("develop" "." "--command" "apalache-mc")))
+      ;; ...unless they have their own package.
+      (should (equal (nthcdr 3 (tlaplus-tool-command 'everystate))
+                     '("shell" ".#everystate" "--command" "everystate"))))))
+
 (ert-deftest tlaplus-core-test-nix-always ()
   (tlaplus-test-with-temp-dir dir
     (let ((exec-path (list dir))
@@ -96,7 +125,10 @@
   (should-not (safe-local-variable-p 'tlaplus-tools-jar "tools/evil.jar"))
   (should-not (safe-local-variable-p 'tlaplus-nix-installable "github:evil/x#pwn"))
   (should-not (safe-local-variable-p 'tlaplus-use-nix t))
-  (should (safe-local-variable-p 'tlaplus-use-nix 'auto))
+  ;; Nix fetches and runs code: off by default, and only off is safe.
+  (should-not (safe-local-variable-p 'tlaplus-use-nix 'auto))
+  (should (safe-local-variable-p 'tlaplus-use-nix nil))
+  (should-not (safe-local-variable-p 'tlaplus-nix-subcommand 'develop))
   (should (safe-local-variable-p 'tlaplus-library-path '("specs/modules"))))
 
 (ert-deftest tlaplus-core-test-class-from-wrapper ()

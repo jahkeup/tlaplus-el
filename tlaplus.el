@@ -43,9 +43,10 @@
 ;;   runs the models wired up to them (or the whole suite otherwise).
 ;; - PlusCal translation and an ERT bridge for model checks.
 ;;
-;; The TLA+ tools are located, in order, via `tlaplus-tools-jar', the
-;; programs in `tlaplus-tool-programs' (as installed by the nixpkgs
-;; `tlaplus18' package) and finally `nix shell' (see `tlaplus-use-nix').
+;; The TLA+ tools are located via `tlaplus-tools-jar' or the programs in
+;; `tlaplus-tool-programs' (as installed by the nixpkgs `tlaplus18'
+;; package), including those a per-project environment such as direnv
+;; provides.  Running them through Nix is opt-in (see `tlaplus-use-nix').
 
 ;;; Code:
 

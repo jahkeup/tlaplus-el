@@ -12,8 +12,8 @@
 ;;; Commentary:
 
 ;; Customization group, locating and invoking the TLA+ tools (installed
-;; programs, tla2tools.jar or `nix shell') and project helpers shared by
-;; the rest of the tlaplus package.
+;; programs, tla2tools.jar or, if enabled, Nix) and project helpers
+;; shared by the rest of the tlaplus package.
 
 ;;; Code:
 
@@ -72,34 +72,53 @@ Java and jar named by an installed wrapper (see
                        (choice (const :tag "Not in tla2tools.jar" nil)
                                (string :tag "Java class")))))
 
-(defcustom tlaplus-use-nix 'auto
-  "Whether to run the TLA+ tools through `nix shell'.
-nil means never, `auto' means only when a tool cannot be found
-otherwise, and t means always.  The tools are taken from
-`tlaplus-nix-installable'."
+(defcustom tlaplus-use-nix nil
+  "Whether to run the TLA+ tools through Nix.
+nil means never: the tools are installed programs or
+`tlaplus-tools-jar'.  `auto' means through Nix when a tool cannot be
+found otherwise, and t means always.  The tools are taken from
+`tlaplus-nix-installable' with `tlaplus-nix-subcommand'.
+
+Nix downloads and runs the tools on first use, so this is off unless
+you enable it.  A project whose environment provides the tools (a
+direnv `use flake', say) needs none of this with envrc or buffer-env:
+the tools are then found as installed programs."
   :type '(choice (const :tag "Never" nil)
                  (const :tag "When the tools are missing" auto)
                  (const :tag "Always" t))
-  ;; Only values that cannot redirect the tools elsewhere are safe.
-  :safe (lambda (v) (memq v '(nil auto))))
+  ;; Turning Nix on fetches and runs code, so only off is safe.
+  :safe #'null)
 
 (defcustom tlaplus-nix-program "nix"
   "The Nix executable."
   :type 'string)
 
+(defcustom tlaplus-nix-subcommand 'shell
+  "How `tlaplus-use-nix' runs a tool: with `nix shell' or `nix develop'.
+With `shell', `tlaplus-nix-installable' is a package holding the tools,
+such as \"nixpkgs#tlaplus18\".  With `develop', it is a development
+shell whose environment provides them, such as \".\" for the default
+dev shell of the project's own flake; tools without a Java class come
+from it too, unless `tlaplus-nix-tool-installables' names them."
+  :type '(choice (const :tag "nix shell (a package)" shell)
+                 (const :tag "nix develop (a dev shell)" develop)))
+
 (defcustom tlaplus-nix-installable "nixpkgs#tlaplus18"
   "Flake installable providing the TLA+ tools for `tlaplus-use-nix'.
-A project can pin its own toolchain, for example with \".#tlaplus\" in
-its .dir-locals.el, or use \"github:jahkeup/tlaplus-el#tlaplus\".
-That runs code from the installable, so Emacs asks before accepting a
-file-local value."
+A project can pin its own toolchain, for example with \".#tlaplus\"
+\(a package of its flake), or \".\" with `tlaplus-nix-subcommand' set
+to `develop' (its dev shell).  Relative flakes are found from the
+directory a tool runs in, upwards.  The flake of tlaplus.el exports
+the tools as \"github:jahkeup/tlaplus-el#tlaplus\".  An installable
+runs code, so Emacs asks before accepting a file-local value."
   :type 'string)
 
 (defcustom tlaplus-nix-tool-installables nil
   "Flake installables for tools that are not part of tla2tools.jar.
 An alist of (TOOL . INSTALLABLE), used like `tlaplus-nix-installable'
 for the tools of `tlaplus-tool-programs' without a Java class, e.g.
-\='((tla-rs . \"github:jahkeup/tlaplus-el#tla-rs\"))."
+\='((tla-rs . \"github:jahkeup/tlaplus-el#tla-rs\")).  These are
+always run with `nix shell'."
   :type '(alist :key-type symbol :value-type string))
 
 (defcustom tlaplus-library-path nil
@@ -161,17 +180,20 @@ See `tlaplus--with-environment'."
   (or (alist-get tool tlaplus-tool-programs)
       (error "Unknown TLA+ tool: %S" tool)))
 
-(defun tlaplus--nix-command (program installable)
-  "Return the command prefix running PROGRAM from INSTALLABLE via `nix shell'."
+(defun tlaplus--nix-command (program installable subcommand)
+  "Return the command prefix running PROGRAM from INSTALLABLE.
+SUBCOMMAND is `shell' or `develop'; see `tlaplus-nix-subcommand'."
   (list tlaplus-nix-program
         "--extra-experimental-features" "nix-command flakes"
-        "shell" installable "--command" program))
+        (symbol-name subcommand) installable "--command" program))
 
 (defun tlaplus--nix-installable (tool class)
-  "Return the installable providing TOOL, whose Java class is CLASS."
-  (if class
-      tlaplus-nix-installable
-    (alist-get tool tlaplus-nix-tool-installables)))
+  "Return (INSTALLABLE . SUBCOMMAND) providing TOOL, whose class is CLASS.
+Return nil when Nix has no source for TOOL."
+  (let ((own (and (not class) (alist-get tool tlaplus-nix-tool-installables))))
+    (cond (own (cons own 'shell))
+          ((or class (eq tlaplus-nix-subcommand 'develop))
+           (cons tlaplus-nix-installable tlaplus-nix-subcommand)))))
 
 (defun tlaplus--tools-jar ()
   "Return `tlaplus-tools-jar' as an absolute name on the current host.
@@ -234,12 +256,13 @@ Signal `tlaplus-tool-missing' when it cannot be located."
       ((and (null program) class (not (eq tlaplus-use-nix t))
             (tlaplus-wrapper-java-command))
        (append (tlaplus-wrapper-java-command) (list class)))
-      ((and program tlaplus-use-nix installable (executable-find tlaplus-nix-program))
-       (tlaplus--nix-command program installable))
+      ((and program tlaplus-use-nix installable (executable-find tlaplus-nix-program t))
+       (tlaplus--nix-command program (car installable) (cdr installable)))
       (t (signal 'tlaplus-tool-missing
-                 (list (or program class) (if class
-                                   "set `tlaplus-tools-jar' or install the tools"
-                                 "install it or see `tlaplus-nix-tool-installables'")))))
+                 (list (or program class)
+                       (if class
+                           "install the tools, set `tlaplus-tools-jar' or `tlaplus-use-nix'"
+                         "install it, or see `tlaplus-use-nix'")))))
      args)))
 
 (defun tlaplus-tool-available-p (tool)

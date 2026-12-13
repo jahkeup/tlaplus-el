@@ -57,7 +57,7 @@ none beside them. `TLAPLUS_TRY_KEEP=1` keeps the directory for inspection.
 | ERT | `tlaplus-ert-deftest` and `tlaplus-ert-run-suite` run model checks as ERT tests. |
 | Apalache | Bounded symbolic checking of any model, inductive-invariant proofs, and type checking (Flymake, annotations, eldoc). |
 | Doctor | `tlaplus-doctor` probes every installed tool with small specs and reports whether it works with this package, with remedies. |
-| Tools | The TLA+ tools are found as installed programs (`tlc`, `tlasany`, `pcal`, … as packaged by nixpkgs' `tlaplus18`), from an explicit `tla2tools.jar`, or are fetched on demand with `nix shell`. |
+| Tools | The TLA+ tools are found as installed programs (`tlc`, `tlasany`, `pcal`, … as packaged by nixpkgs' `tlaplus18`), from an explicit `tla2tools.jar`, from the project's environment (direnv with envrc or buffer-env), or, if you enable it, through Nix. |
 
 ## Installation
 
@@ -105,16 +105,40 @@ Any of these works; they are tried in this order:
 2. Programs on `exec-path`, named as in `tlaplus-tool-programs` (the defaults
    match nixpkgs' `tlaplus18`: `tlc`, `tlasany`, `pcal`, `tlatex`, `tlarepl`).
    For example, `nix profile install nixpkgs#tlaplus18`.
-3. If neither is available and `nix` is, `nix shell nixpkgs#tlaplus18 --command …`
-   (`tlaplus-use-nix`, `tlaplus-nix-installable`). A project can pin its own
-   toolchain by setting `tlaplus-nix-installable` to e.g. `".#tlaplus"` in
-   `.dir-locals.el`. This repository's flake exports one as
-   `github:jahkeup/tlaplus-el#tlaplus`.
+3. Through Nix, only if you enable it with `tlaplus-use-nix` (`auto`: when
+   nothing else is found; `t`: always). It runs
+   `nix shell nixpkgs#tlaplus18 --command …`, fetching the tools on first use.
+
+#### Per-project tools: direnv and Nix flakes
+
+A project that pins its tools, for example in a flake's dev shell, works
+best with [direnv](https://direnv.net/) (`use flake` in `.envrc`) and
+[envrc](https://github.com/purcell/envrc) or
+[buffer-env](https://elpa.gnu.org/packages/buffer-env.html). They give
+each buffer the project's `PATH`, so the tools are simply "installed
+programs" (step 2), and runs, Flymake, Babel and the REPL all use them.
+
+Without direnv, Nix can run the tools from the project's flake:
+
+```elisp
+;; Your init file: allow Nix, but only when a tool is not installed.
+(setq tlaplus-use-nix 'auto)
+
+;; A package of the project's flake...
+(setq tlaplus-nix-installable ".#tlaplus")
+;; ...or its default dev shell.
+(setq tlaplus-nix-subcommand 'develop
+      tlaplus-nix-installable ".")
+```
+
+Relative flakes are looked up from the spec's directory upwards. This
+repository's flake exports the 1.8 tools as
+`github:jahkeup/tlaplus-el#tlaplus`.
 
 Options that choose which programs run (`tlaplus-tools-jar`,
-`tlaplus-nix-installable`, `tlaplus-use-nix t`) or what arguments they get
-are never treated as safe local values, so Emacs asks before a project's
-`.dir-locals.el` can set them.
+`tlaplus-nix-installable`, `tlaplus-nix-subcommand`, `tlaplus-use-nix` other
+than nil) or what arguments they get are never treated as safe local
+values, so Emacs asks before a project's `.dir-locals.el` can set them.
 
 Extra module directories, such as the CommunityModules, go in
 `tlaplus-library-path`.
@@ -143,8 +167,9 @@ Choose with `tlaplus-checker` / `tlaplus-parser` / `tlaplus-pcal-translator` (gl
 `.dir-locals.el`), per model with `:checker` in `tlaplus-models`, or per run
 with `C-u` before `tlaplus-test-dwim`, `tlaplus-run-suite`,
 `tlaplus-run-model` or `tlaplus-check-assertion`. The program is looked up
-in `tlaplus-tool-programs` like the Java tools. `nix shell` is only used for
-it if `tlaplus-nix-tool-installables` names a source, e.g.
+in `tlaplus-tool-programs` like the Java tools. With `tlaplus-use-nix`, it
+comes from a dev shell (`tlaplus-nix-subcommand` `develop`) or from the
+source `tlaplus-nix-tool-installables` names, e.g.
 `'((tla-rs . "github:jahkeup/tlaplus-el#tla-rs"))`.
 
 Another implementation that follows TLC's interface needs only a definition:
