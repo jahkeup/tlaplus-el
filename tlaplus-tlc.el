@@ -55,11 +55,11 @@ directory (relative to the spec)."
   :group 'tlaplus
   :type 'string)
 
-(defface tlaplus-pass-face '((t :inherit success :weight bold))
+(defface tlaplus-pass-face '((t :inherit success))
   "Face for passing models in run summaries."
   :group 'tlaplus)
 
-(defface tlaplus-fail-face '((t :inherit error :weight bold))
+(defface tlaplus-fail-face '((t :inherit error))
   "Face for failing models in run summaries."
   :group 'tlaplus)
 
