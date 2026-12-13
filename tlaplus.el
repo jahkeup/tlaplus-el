@@ -3,6 +3,7 @@
 ;; Copyright (C) 2026 Jacob Vallejo
 
 ;; Author: Jacob Vallejo <jake@jahkeup.com>
+;; Assisted-by: Claude Code:claude-opus-5-5
 ;; Maintainer: Jacob Vallejo <jake@jahkeup.com>
 ;; URL: https://github.com/jahkeup/tlaplus-el
 ;; Version: 0.1.0
